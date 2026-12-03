@@ -84,6 +84,20 @@ Or to install the devel package you can install `libvectorscan-dev` package:
 $ sudo apt install libvectorscan-dev
 ```
 
+## openSUSE
+
+On openSUSE, vectorscan is available for installation:
+
+```
+$ sudo zypper install libhs5-vectorscan5
+```
+
+Or to install the devel package you can install `vectorscan-devel` package:
+
+```
+$ sudo zypper install vectorscan-devel
+```
+
 For other distributions/OSes please check the [Wiki](https://github.com/VectorCamp/vectorscan/wiki/Installation-from-package)
 
 
@@ -119,6 +133,23 @@ python3-devel libpcap-devel pcre-devel
 Then continue with the build instructions as outlined below.
 
 Note: On Fedora vectorscan can be installed via dnf (vectorscan or vectorscan-devel)
+
+### openSUSE
+In order to build on openSUSE make sure you install the following build dependencies
+
+```
+$ sudo zypper install gcc gcc-c++ make cmake ragel boost-devel sqlite3-devel glibc-devel \
+python3-devel libpcap-devel pkg-config
+```
+Then continue with the build instructions as outlined below.
+
+If you want to build the documentation you also need to install the following packages:
+
+```
+$ sudo zypper install python3-breathe doxygen
+```
+
+(python3-breathe will pull Python Sphinx as a dependency).
 
 ### OpenWrt
 Vectorscan has been available since [PR#27382](https://github.com/openwrt/packages/pull/27382) was merged. To build it, use the [OpenWrt Build System](https://openwrt.org/docs/guide-developer/toolchain/install-buildsystem) or download a nightly snapshot.

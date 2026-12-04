@@ -30,7 +30,7 @@
 #include "config.h"
 #include "hs_common.h"
 #include "ue2common.h"
-#if !defined(VS_SIMDE_BACKEND)
+#if !defined(VS_SIMDE_BACKEND) || defined(HS_COMPILE_REQUIRES_SSE42)
 #if defined(ARCH_IA32) || defined(ARCH_X86_64)
 #include "util/arch/x86/cpuid_inline.h"
 #elif defined(ARCH_AARCH64)
@@ -43,12 +43,12 @@ hs_error_t HS_CDECL hs_valid_platform(void) {
     /* Vectorscan requires SSE4.2, anything else is a bonus */
 #if defined(FAT_RUNTIME)
 #if (defined(ARCH_IA32) || defined(ARCH_X86_64))
-#if defined(VS_SIMDE_BACKEND)
+#if defined(VS_SIMDE_BACKEND) && !defined(HS_COMPILE_REQUIRES_SSE42)
 	// Now that we have SIMDe fallback we can always return success.
     return HS_SUCCESS;
 #else
-	DEBUG_PRINTF("checking SSE42 support\n");
-	return check_sse42()? HS_SUCCESS: HS_ARCH_ERROR;
+	DEBUG_PRINTF("checking SSE42 and POPCNT support\n");
+	return (check_sse42() && check_popcnt()) ? HS_SUCCESS : HS_ARCH_ERROR;
 #endif
 #elif (defined(ARCH_ARM32) || defined(ARCH_AARCH64))
     // cppcheck-suppress knownConditionTrueFalse

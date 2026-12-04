@@ -134,10 +134,18 @@ if (WINDOWS)
     set(BUILD_SIMDE_NATIVE False)
 endif()
 
+option(FAT_RUNTIME_SSE2_COMPILE "Compile hs_compile for x86-64 SSE2 baseline in fat runtime" OFF)
+
 if(ARCH_X86_64 AND FAT_RUNTIME AND NOT NO_SIMDE_IN_FAT)
     if (NOT (WINDOWS AND CMAKE_COMPILER_IS_CLANG))
        include (${CMAKE_MODULE_PATH}/simde.cmake)
        set(BUILD_SIMDE_NATIVE True)
+    endif()
+endif()
+
+if (FAT_RUNTIME_SSE2_COMPILE)
+    if (NOT ARCH_X86_64 OR NOT FAT_RUNTIME OR NO_SIMDE_IN_FAT OR NOT SIMDE_FLAGS)
+        message(FATAL_ERROR "FAT_RUNTIME_SSE2_COMPILE requires an x86-64 FAT_RUNTIME build with SIMDe enabled")
     endif()
 endif()
 
@@ -1017,7 +1025,7 @@ else ()
             # hs_version.c is added explicitly to avoid some build systems that refuse to
             # create a lib without any src (I'm looking at you Xcode)
 
-            add_library(hs_runtime STATIC src/hs_version.c
+            add_library(hs_runtime STATIC src/hs_version.c src/hs_valid_platform.c
                 $<TARGET_OBJECTS:hs_exec_common>
                 ${RUNTIME_LIBS})
             set_target_properties(hs_runtime PROPERTIES LINKER_LANGUAGE C)
@@ -1075,11 +1083,20 @@ else ()
                 PROPERTY COMPILE_FLAGS " ${SIMDE_FLAGS}")
             separate_arguments(simde_options NATIVE_COMMAND "${SIMDE_FLAGS}")
             if (BUILD_STATIC_LIBS)
-                target_compile_options(hs_compile PRIVATE ${simde_options})
+                if (FAT_RUNTIME_SSE2_COMPILE)
+                    target_compile_options(hs_compile PRIVATE ${simde_options})
+                else()
+                    target_compile_options(hs_compile PRIVATE -msse4.2)
+                    target_compile_definitions(hs PRIVATE HS_COMPILE_REQUIRES_SSE42)
+                endif()
                 target_compile_options(hs_exec_common PRIVATE ${simde_options})
             endif()
             if (BUILD_SHARED_LIBS)
-                target_compile_options(hs_compile_shared PRIVATE ${simde_options})
+                if (FAT_RUNTIME_SSE2_COMPILE)
+                    target_compile_options(hs_compile_shared PRIVATE ${simde_options})
+                else()
+                    target_compile_options(hs_compile_shared PRIVATE -msse4.2)
+                endif()
                 target_compile_options(hs_exec_common_shared PRIVATE ${simde_options})
             endif()
             # Use SIMDe in the utility and test targets added below.
@@ -1196,6 +1213,9 @@ if (BUILD_SHARED_LIBS)
     endif ()
 
     add_library(hs_shared SHARED ${hs_shared_SRCS} hs.def)
+    if (FAT_RUNTIME AND (ARCH_IA32 OR ARCH_X86_64) AND SIMDE_FLAGS AND NOT FAT_RUNTIME_SSE2_COMPILE)
+        target_compile_definitions(hs_shared PRIVATE HS_COMPILE_REQUIRES_SSE42)
+    endif()
 
     add_dependencies(hs_shared ragel_Parser)
     set_target_properties(hs_shared PROPERTIES

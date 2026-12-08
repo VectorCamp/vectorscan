@@ -28,6 +28,7 @@
 
 #include "stream_compress.h"
 
+#include "scratch.h"
 #include "state.h"
 #include "nfa/nfa_internal.h"
 #include "rose/rose_internal.h"

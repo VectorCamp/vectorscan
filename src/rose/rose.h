@@ -59,4 +59,7 @@ int roseRunFlushCombProgram(const struct RoseEngine *rose,
 int roseRunLastFlushCombProgram(const struct RoseEngine *rose,
                                 struct hs_scratch *scratch, u64a end);
 
+hwlmcb_rv_t roseFlushActiveCombinations(const struct RoseEngine *t,
+                                        struct hs_scratch *scratch);
+
 #endif // ROSE_H

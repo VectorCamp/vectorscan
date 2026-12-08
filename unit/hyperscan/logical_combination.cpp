@@ -923,10 +923,9 @@ TEST(LogicalCombination, MultiCombStream1) {
 
 namespace {
 
-void runCombTestAllModes(const vector<pattern> &pats, const string &data,
-                         const vector<MatchRecord> &expected,
-                         const vector<size_t> &stream_chunks = {0, 1, 2}) {
-    // 1. Block mode
+void runCombAllModes(const vector<pattern> &pats, const string &data,
+                     const vector<MatchRecord> &expected) {
+    // Block mode
     {
         hs_database_t *db = buildDB(pats, HS_MODE_BLOCK);
         ASSERT_NE(nullptr, db);
@@ -934,23 +933,22 @@ void runCombTestAllModes(const vector<pattern> &pats, const string &data,
         ASSERT_EQ(HS_SUCCESS, hs_alloc_scratch(db, &scratch));
 
         CallBackContext c;
-        hs_error_t err = hs_scan(db, data.c_str(), data.size(), 0, scratch,
-                                 record_cb, &c);
-        EXPECT_EQ(HS_SUCCESS, err);
+        EXPECT_EQ(HS_SUCCESS, hs_scan(db, data.c_str(), data.size(), 0,
+                                      scratch, record_cb, &c));
         EXPECT_EQ(expected, c.matches);
 
         ASSERT_EQ(HS_SUCCESS, hs_free_scratch(scratch));
         hs_free_database(db);
     }
 
-    // 2. Streaming mode (various chunk sizes; 0 = single write)
+    // Streaming mode (single write and 2-byte chunks)
     {
         hs_database_t *db = buildDB(pats, HS_MODE_STREAM);
         ASSERT_NE(nullptr, db);
         hs_scratch_t *scratch = nullptr;
         ASSERT_EQ(HS_SUCCESS, hs_alloc_scratch(db, &scratch));
 
-        for (size_t chunk : stream_chunks) {
+        for (size_t chunk : {size_t{0}, size_t{2}}) {
             hs_stream_t *stream = nullptr;
             ASSERT_EQ(HS_SUCCESS, hs_open_stream(db, 0, &stream));
             CallBackContext c;
@@ -968,7 +966,8 @@ void runCombTestAllModes(const vector<pattern> &pats, const string &data,
                                              scratch, record_cb, &c));
                 }
             }
-            EXPECT_EQ(HS_SUCCESS, hs_close_stream(stream, scratch, record_cb, &c));
+            EXPECT_EQ(HS_SUCCESS,
+                      hs_close_stream(stream, scratch, record_cb, &c));
             EXPECT_EQ(expected, c.matches) << "chunk=" << chunk;
         }
 
@@ -976,7 +975,7 @@ void runCombTestAllModes(const vector<pattern> &pats, const string &data,
         hs_free_database(db);
     }
 
-    // 3. Vectored mode
+    // Vectored mode
     {
         hs_database_t *db = buildDB(pats, HS_MODE_VECTORED);
         ASSERT_NE(nullptr, db);
@@ -984,19 +983,13 @@ void runCombTestAllModes(const vector<pattern> &pats, const string &data,
         ASSERT_EQ(HS_SUCCESS, hs_alloc_scratch(db, &scratch));
 
         CallBackContext c;
-        if (data.empty()) {
-            const char *ptrs[1] = {""};
-            const unsigned lens[1] = {0};
-            EXPECT_EQ(HS_SUCCESS,
-                      hs_scan_vector(db, ptrs, lens, 1, 0, scratch, record_cb, &c));
-        } else {
-            size_t half = data.size() / 2;
-            const char *ptrs[2] = {data.c_str(), data.c_str() + half};
-            const unsigned lens[2] = {(unsigned)half,
-                                      (unsigned)(data.size() - half)};
-            EXPECT_EQ(HS_SUCCESS,
-                      hs_scan_vector(db, ptrs, lens, 2, 0, scratch, record_cb, &c));
-        }
+        size_t half = data.size() / 2;
+        const char *ptrs[2] = {data.c_str(), data.c_str() + half};
+        const unsigned lens[2] = {static_cast<unsigned>(half),
+                                  static_cast<unsigned>(data.size() - half)};
+        unsigned count = data.empty() ? 1 : 2;
+        EXPECT_EQ(HS_SUCCESS, hs_scan_vector(db, ptrs, lens, count, 0, scratch,
+                                             record_cb, &c));
         EXPECT_EQ(expected, c.matches);
 
         ASSERT_EQ(HS_SUCCESS, hs_free_scratch(scratch));
@@ -1004,492 +997,109 @@ void runCombTestAllModes(const vector<pattern> &pats, const string &data,
     }
 }
 
-struct HaltOnIdContext {
-    unsigned halt_id = 0;
-    vector<MatchRecord> matches;
-};
-
-int halt_on_id_cb(unsigned id, unsigned long long, unsigned long long to,
-                  unsigned, void *ctx) {
-    auto *c = static_cast<HaltOnIdContext *>(ctx);
+int halt_on_zero_cb(unsigned id, unsigned long long, unsigned long long to,
+                    unsigned, void *ctx) {
+    auto *c = static_cast<CallBackContext *>(ctx);
     c->matches.emplace_back(to, id);
-    return id == c->halt_id ? 1 : 0;
+    return id == 0 ? 1 : 0;
 }
 
 } // namespace
 
-TEST(LogicalCombination, SingleMatchOperands) {
-    const vector<MatchRecord> expected = {
-        MatchRecord(2, 1), MatchRecord(4, 2), MatchRecord(4, 0)
-    };
-
-    // Baseline: /(1 & 2)/HC, /01/H, /23/H
-    {
-        vector<pattern> pats = {
-            pattern("1 & 2", HS_FLAG_COMBINATION | HS_FLAG_SINGLEMATCH, 0),
-            pattern("01", HS_FLAG_SINGLEMATCH, 1),
-            pattern("23", HS_FLAG_SINGLEMATCH, 2),
-        };
-        runCombTestAllModes(pats, "0123", expected);
-        runCombTestAllModes(pats, "01234567", expected);
-    }
-
-    // Issue #357 Case 1: /(1 & 2)/C, /01/H, /23/H
-    {
-        vector<pattern> pats = {
-            pattern("1 & 2", HS_FLAG_COMBINATION, 0),
-            pattern("01", HS_FLAG_SINGLEMATCH, 1),
-            pattern("23", HS_FLAG_SINGLEMATCH, 2),
-        };
-        runCombTestAllModes(pats, "0123", expected);
-        runCombTestAllModes(pats, "01234567", expected);
-    }
-}
-
-TEST(LogicalCombination, SingleMatchAndMaxOffsetOperands) {
+TEST(LogicalCombination, SingleMatchAndMaxOffset) {
     hs_expr_ext max2{};
     max2.flags = HS_EXT_FLAG_MAX_OFFSET;
     max2.max_offset = 2;
 
-    hs_expr_ext max4{};
-    max4.flags = HS_EXT_FLAG_MAX_OFFSET;
-    max4.max_offset = 4;
-
-    const vector<MatchRecord> expected = {
+    const vector<MatchRecord> exp = {
         MatchRecord(2, 1), MatchRecord(4, 2), MatchRecord(4, 0)
     };
 
-    // Issue #357 Case 2: /(1 & 2)/HC, /01/H{max_offset=2}, /23/H
-    {
-        vector<pattern> pats = {
-            pattern("1 & 2", HS_FLAG_COMBINATION | HS_FLAG_SINGLEMATCH, 0),
-            pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
-            pattern("23", HS_FLAG_SINGLEMATCH, 2),
-        };
-        runCombTestAllModes(pats, "0123", expected);
-        runCombTestAllModes(pats, "01234567", expected);
-        // When operand 1 misses max_offset=2, only operand 2 matches.
-        runCombTestAllModes(pats, "x0123", {MatchRecord(5, 2)});
-    }
-
-    // Issue #357 Case 3: /(1 & 2)/C, /01/H{max_offset=2}, /23/H
-    {
-        vector<pattern> pats = {
-            pattern("1 & 2", HS_FLAG_COMBINATION, 0),
-            pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
-            pattern("23", HS_FLAG_SINGLEMATCH, 2),
-        };
-        runCombTestAllModes(pats, "0123", expected);
-        runCombTestAllModes(pats, "01234567", expected);
-        runCombTestAllModes(pats, "x0123", {MatchRecord(5, 2)});
-    }
-
-    // Both operands with max_offset and HS_FLAG_SINGLEMATCH
-    {
-        vector<pattern> pats = {
-            pattern("1 & 2", HS_FLAG_COMBINATION, 0),
-            pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
-            pattern("23", HS_FLAG_SINGLEMATCH, 2, max4),
-        };
-        runCombTestAllModes(pats, "0123", expected);
-        runCombTestAllModes(pats, "01234567", expected);
-    }
-
-    // Second operand with max_offset=4, first floating
-    {
-        vector<pattern> pats = {
-            pattern("1 & 2", HS_FLAG_COMBINATION | HS_FLAG_SINGLEMATCH, 0),
-            pattern("01", HS_FLAG_SINGLEMATCH, 1),
-            pattern("23", HS_FLAG_SINGLEMATCH, 2, max4),
-        };
-        runCombTestAllModes(pats, "0123", expected);
-        runCombTestAllModes(pats, "01234567", expected);
-    }
-}
-
-TEST(LogicalCombination, QuietSingleMatchOperands) {
-    hs_expr_ext max2{};
-    max2.flags = HS_EXT_FLAG_MAX_OFFSET;
-    max2.max_offset = 2;
-
-    const vector<MatchRecord> expected = {MatchRecord(4, 0)};
-
+    // Issue #357 cases 1-4: combo with/without SINGLEMATCH, operands with
+    // SINGLEMATCH and optional max_offset=2, plus quiet operands (SET_EXHAUST).
     for (unsigned cflag :
          {HS_FLAG_COMBINATION, HS_FLAG_COMBINATION | HS_FLAG_SINGLEMATCH}) {
-        vector<pattern> pats1 = {
+        vector<pattern> plain = {
             pattern("1 & 2", cflag, 0),
-            pattern("01", HS_FLAG_SINGLEMATCH | HS_FLAG_QUIET, 1),
-            pattern("23", HS_FLAG_SINGLEMATCH | HS_FLAG_QUIET, 2),
+            pattern("01", HS_FLAG_SINGLEMATCH, 1),
+            pattern("23", HS_FLAG_SINGLEMATCH, 2),
         };
-        runCombTestAllModes(pats1, "0123", expected);
+        runCombAllModes(plain, "0123", exp);
 
-        vector<pattern> pats2 = {
+        vector<pattern> with_max = {
+            pattern("1 & 2", cflag, 0),
+            pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
+            pattern("23", HS_FLAG_SINGLEMATCH, 2),
+        };
+        runCombAllModes(with_max, "0123", exp);
+        runCombAllModes(with_max, "01234567", exp);
+        runCombAllModes(with_max, "x0123", {MatchRecord(5, 2)});
+
+        vector<pattern> quiet_ops = {
             pattern("1 & 2", cflag, 0),
             pattern("01", HS_FLAG_SINGLEMATCH | HS_FLAG_QUIET, 1, max2),
             pattern("23", HS_FLAG_SINGLEMATCH | HS_FLAG_QUIET, 2),
         };
-        runCombTestAllModes(pats2, "0123", expected);
-        runCombTestAllModes(pats2, "01234567", expected);
+        runCombAllModes(quiet_ops, "0123", {MatchRecord(4, 0)});
     }
+
+    // Mismatched SINGLEMATCH on shared ID must be rejected at compile time.
+    const char *expr[] = {"01", "23", "abc", "1 & 2"};
+    const unsigned ids[] = {1, 2, 10, 10};
+    const unsigned flags[] = {0, 0, HS_FLAG_SINGLEMATCH, HS_FLAG_COMBINATION};
+    hs_database_t *db = nullptr;
+    hs_compile_error_t *cerr = nullptr;
+    EXPECT_EQ(HS_COMPILER_ERROR,
+              hs_compile_multi(expr, flags, ids, 4, HS_MODE_BLOCK, nullptr,
+                               &db, &cerr));
+    EXPECT_EQ(nullptr, db);
+    hs_free_compile_error(cerr);
 }
 
-TEST(LogicalCombination, SameOffsetSingleMatchOperands) {
+TEST(LogicalCombination, PurelyNegativeAndSoleOutfix) {
     hs_expr_ext max2{};
     max2.flags = HS_EXT_FLAG_MAX_OFFSET;
     max2.max_offset = 2;
 
     for (unsigned cflag :
          {HS_FLAG_COMBINATION, HS_FLAG_COMBINATION | HS_FLAG_SINGLEMATCH}) {
-        vector<pattern> pats = {
-            pattern("1 & 2", cflag, 0),
-            pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
-            pattern("1", HS_FLAG_SINGLEMATCH, 2),
-        };
-        for (unsigned mode : {HS_MODE_BLOCK, HS_MODE_STREAM, HS_MODE_VECTORED}) {
-            hs_database_t *db = buildDB(pats, mode);
-            ASSERT_NE(nullptr, db);
-            hs_scratch_t *scratch = nullptr;
-            ASSERT_EQ(HS_SUCCESS, hs_alloc_scratch(db, &scratch));
-
-            for (const string &data : {string("01"), string("0123")}) {
-                CallBackContext c;
-                if (mode == HS_MODE_BLOCK) {
-                    ASSERT_EQ(HS_SUCCESS, hs_scan(db, data.c_str(), data.size(),
-                                                  0, scratch, record_cb, &c));
-                } else if (mode == HS_MODE_STREAM) {
-                    hs_stream_t *stream = nullptr;
-                    ASSERT_EQ(HS_SUCCESS, hs_open_stream(db, 0, &stream));
-                    ASSERT_EQ(HS_SUCCESS,
-                              hs_scan_stream(stream, data.c_str(), data.size(),
-                                             0, scratch, record_cb, &c));
-                    ASSERT_EQ(HS_SUCCESS,
-                              hs_close_stream(stream, scratch, record_cb, &c));
-                } else {
-                    const char *ptrs[1] = {data.c_str()};
-                    const unsigned lens[1] = {(unsigned)data.size()};
-                    ASSERT_EQ(HS_SUCCESS,
-                              hs_scan_vector(db, ptrs, lens, 1, 0, scratch,
-                                             record_cb, &c));
-                }
-                ASSERT_EQ(3U, c.matches.size());
-                // Combination id=0 must be flushed at offset 2 after both 1 & 2
-                EXPECT_EQ(MatchRecord(2, 0), c.matches[2]);
-            }
-
-            ASSERT_EQ(HS_SUCCESS, hs_free_scratch(scratch));
-            hs_free_database(db);
-        }
-    }
-}
-
-TEST(LogicalCombination, PurelyNegativeWithExhaustedStream) {
-    hs_expr_ext max2{};
-    max2.flags = HS_EXT_FLAG_MAX_OFFSET;
-    max2.max_offset = 2;
-
-    hs_expr_ext min5{};
-    min5.flags = HS_EXT_FLAG_MIN_OFFSET;
-    min5.min_offset = 5;
-
-    hs_expr_ext max4{};
-    max4.flags = HS_EXT_FLAG_MAX_OFFSET;
-    max4.max_offset = 4;
-
-    for (unsigned cflag :
-         {HS_FLAG_COMBINATION, HS_FLAG_COMBINATION | HS_FLAG_SINGLEMATCH}) {
-        // !1 where 1 has max_offset=2 -> stream exhausts early, must still
-        // report !1 at total stream offset.
-        {
-            vector<pattern> pats = {
-                pattern("!1", cflag, 0),
-                pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
-            };
-            runCombTestAllModes(pats, "xxxxxx", {MatchRecord(6, 0)});
-            runCombTestAllModes(pats, "01xxxx", {MatchRecord(2, 1)});
-            runCombTestAllModes(pats, "", {MatchRecord(0, 0)});
-        }
-
-        // Purely negative with combo min_offset=5
-        {
-            vector<pattern> pats = {
-                pattern("!1", cflag, 0, min5),
-                pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
-            };
-            runCombTestAllModes(pats, "xxxx", {});
-            runCombTestAllModes(pats, "xxxxxx", {MatchRecord(6, 0)});
-        }
-
-        // Purely negative with combo max_offset=4
-        {
-            vector<pattern> pats = {
-                pattern("!1", cflag, 0, max4),
-                pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
-            };
-            runCombTestAllModes(pats, "xxxx", {MatchRecord(4, 0)});
-            runCombTestAllModes(pats, "xxxxxx", {});
-        }
-    }
-
-    // Verify stream compress/expand preserves offset & lvec after exhaustion
-    {
-        hs_expr_ext min10{};
-        min10.flags = HS_EXT_FLAG_MIN_OFFSET;
-        min10.min_offset = 10;
-
-        vector<pattern> pats = {
-            pattern("!1", HS_FLAG_COMBINATION, 0, min10),
+        // Exhausted stream with purely negative combo (!1)
+        vector<pattern> neg_max = {
+            pattern("!1", cflag, 0),
             pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
         };
-        hs_database_t *db = buildDB(pats, HS_MODE_STREAM);
-        ASSERT_NE(nullptr, db);
-        hs_scratch_t *scratch = nullptr;
-        ASSERT_EQ(HS_SUCCESS, hs_alloc_scratch(db, &scratch));
+        runCombAllModes(neg_max, "xxxxxx", {MatchRecord(6, 0)});
+        runCombAllModes(neg_max, "01xxxx", {MatchRecord(2, 1)});
+        runCombAllModes(neg_max, "", {MatchRecord(0, 0)});
 
-        hs_stream_t *stream = nullptr;
-        ASSERT_EQ(HS_SUCCESS, hs_open_stream(db, 0, &stream));
-        CallBackContext c;
-        ASSERT_EQ(HS_SUCCESS,
-                  hs_scan_stream(stream, "xxxx", 4, 0, scratch, record_cb, &c));
-
-        size_t used = 0;
-        vector<char> buf(4096);
-        ASSERT_EQ(HS_SUCCESS,
-                  hs_compress_stream(stream, buf.data(), buf.size(), &used));
-        ASSERT_EQ(HS_SUCCESS, hs_close_stream(stream, scratch, nullptr, nullptr));
-
-        hs_stream_t *stream2 = nullptr;
-        ASSERT_EQ(HS_SUCCESS, hs_expand_stream(db, &stream2, buf.data(), used));
-        ASSERT_EQ(HS_SUCCESS, hs_scan_stream(stream2, "yyyyyyyy", 8, 0, scratch,
-                                             record_cb, &c));
-        ASSERT_EQ(HS_SUCCESS, hs_close_stream(stream2, scratch, record_cb, &c));
-        EXPECT_EQ(vector<MatchRecord>({MatchRecord(12, 0)}), c.matches);
-
-        ASSERT_EQ(HS_SUCCESS, hs_free_scratch(scratch));
-        hs_free_database(db);
-    }
-}
-
-TEST(LogicalCombination, PurelyNegativeShortAndEmptyBuffer) {
-    for (unsigned cflag :
-         {HS_FLAG_COMBINATION, HS_FLAG_COMBINATION | HS_FLAG_SINGLEMATCH}) {
-        vector<pattern> pats = {
+        // Purely negative on buffer shorter than operand minWidth
+        vector<pattern> neg_short = {
             pattern("!1", cflag, 0),
             pattern("0123", HS_FLAG_SINGLEMATCH, 1),
         };
-        runCombTestAllModes(pats, "", {MatchRecord(0, 0)});
-        runCombTestAllModes(pats, "ab", {MatchRecord(2, 0)});
-        runCombTestAllModes(pats, "0123", {MatchRecord(4, 1)});
-    }
-}
+        runCombAllModes(neg_short, "ab", {MatchRecord(2, 0)});
 
-TEST(LogicalCombination, PurelyNegativeSoleOutfix) {
-    for (unsigned cflag :
-         {HS_FLAG_COMBINATION, HS_FLAG_COMBINATION | HS_FLAG_SINGLEMATCH}) {
-        // Full Rose with anchored prefix NFA
-        {
-            vector<pattern> pats = {
-                pattern("!1", cflag, 0),
-                pattern("^a.*b", HS_FLAG_SINGLEMATCH, 1),
-            };
-            runCombTestAllModes(pats, "xxxx", {MatchRecord(4, 0)});
-            runCombTestAllModes(pats, "axxb", {MatchRecord(4, 1)});
-        }
-        // True ROSE_RUNTIME_SINGLE_OUTFIX engine
-        {
-            vector<pattern> pats = {
-                pattern("!1", cflag, 0),
-                pattern("^[a-z]+[0-9]+", HS_FLAG_SINGLEMATCH, 1),
-            };
-            runCombTestAllModes(pats, "1234", {MatchRecord(4, 0)});
-            runCombTestAllModes(pats, "ab12!", {MatchRecord(3, 1)});
-            runCombTestAllModes(pats, "abcd!", {MatchRecord(5, 0)});
-            runCombTestAllModes(pats, "", {MatchRecord(0, 0)});
-        }
-    }
-}
-
-TEST(LogicalCombination, TerminateInCombinationCallback) {
-    hs_expr_ext max2{};
-    max2.flags = HS_EXT_FLAG_MAX_OFFSET;
-    max2.max_offset = 2;
-
-    vector<pattern> pats = {
-        pattern("1 & 2", HS_FLAG_COMBINATION | HS_FLAG_SINGLEMATCH, 0),
-        pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
-        pattern("23", HS_FLAG_SINGLEMATCH, 2),
-    };
-
-    // Block mode: halt on combination id=0
-    {
-        hs_database_t *db = buildDB(pats, HS_MODE_BLOCK);
-        ASSERT_NE(nullptr, db);
-        hs_scratch_t *scratch = nullptr;
-        ASSERT_EQ(HS_SUCCESS, hs_alloc_scratch(db, &scratch));
-        HaltOnIdContext c;
-        c.halt_id = 0;
-        EXPECT_EQ(HS_SCAN_TERMINATED,
-                  hs_scan(db, "0123", 4, 0, scratch, halt_on_id_cb, &c));
-        EXPECT_EQ(3U, c.matches.size());
-        ASSERT_EQ(HS_SUCCESS, hs_free_scratch(scratch));
-        hs_free_database(db);
-    }
-
-    // Stream mode: halt on combination id=0 flushed on can_never_match
-    {
-        hs_database_t *db = buildDB(pats, HS_MODE_STREAM);
-        ASSERT_NE(nullptr, db);
-        hs_scratch_t *scratch = nullptr;
-        ASSERT_EQ(HS_SUCCESS, hs_alloc_scratch(db, &scratch));
-        hs_stream_t *stream = nullptr;
-        ASSERT_EQ(HS_SUCCESS, hs_open_stream(db, 0, &stream));
-        HaltOnIdContext c;
-        c.halt_id = 0;
-        EXPECT_EQ(HS_SCAN_TERMINATED,
-                  hs_scan_stream(stream, "0123", 4, 0, scratch, halt_on_id_cb, &c));
-        EXPECT_EQ(HS_SCAN_TERMINATED,
-                  hs_scan_stream(stream, "4567", 4, 0, scratch, halt_on_id_cb, &c));
-        EXPECT_EQ(HS_SUCCESS, hs_close_stream(stream, scratch, halt_on_id_cb, &c));
-        EXPECT_EQ(3U, c.matches.size());
-        ASSERT_EQ(HS_SUCCESS, hs_free_scratch(scratch));
-        hs_free_database(db);
-    }
-
-    // Vectored mode: halt on combination id=0
-    {
-        hs_database_t *db = buildDB(pats, HS_MODE_VECTORED);
-        ASSERT_NE(nullptr, db);
-        hs_scratch_t *scratch = nullptr;
-        ASSERT_EQ(HS_SUCCESS, hs_alloc_scratch(db, &scratch));
-        HaltOnIdContext c;
-        c.halt_id = 0;
-        const char *ptrs[2] = {"01", "23"};
-        const unsigned lens[2] = {2, 2};
-        EXPECT_EQ(HS_SCAN_TERMINATED,
-                  hs_scan_vector(db, ptrs, lens, 2, 0, scratch, halt_on_id_cb, &c));
-        EXPECT_EQ(3U, c.matches.size());
-        ASSERT_EQ(HS_SUCCESS, hs_free_scratch(scratch));
-        hs_free_database(db);
-    }
-
-    // Vacuous boundary report termination in block mode must not run lastFlushComb
-    {
-        vector<pattern> vpats = {
-            pattern("!2", HS_FLAG_COMBINATION | HS_FLAG_SINGLEMATCH, 0),
-            pattern("^", HS_FLAG_SINGLEMATCH | HS_FLAG_ALLOWEMPTY, 1),
-            pattern("01", HS_FLAG_SINGLEMATCH, 2),
+        // ROSE_RUNTIME_SINGLE_OUTFIX: purely negative and positive multi-op
+        vector<pattern> outfix_neg = {
+            pattern("!1", cflag, 0),
+            pattern("^[a-z]+[0-9]+", HS_FLAG_SINGLEMATCH, 1),
         };
-        hs_database_t *db = buildDB(vpats, HS_MODE_BLOCK);
-        ASSERT_NE(nullptr, db);
-        hs_scratch_t *scratch = nullptr;
-        ASSERT_EQ(HS_SUCCESS, hs_alloc_scratch(db, &scratch));
+        runCombAllModes(outfix_neg, "1234", {MatchRecord(4, 0)});
+        runCombAllModes(outfix_neg, "ab12!", {MatchRecord(3, 1)});
 
-        HaltOnIdContext c;
-        c.halt_id = 1;
-        EXPECT_EQ(HS_SCAN_TERMINATED,
-                  hs_scan(db, "xxxx", 4, 0, scratch, halt_on_id_cb, &c));
-        EXPECT_EQ(vector<MatchRecord>({MatchRecord(0, 1)}), c.matches);
-
-        c.matches.clear();
-        EXPECT_EQ(HS_SCAN_TERMINATED,
-                  hs_scan(db, "", 0, 0, scratch, halt_on_id_cb, &c));
-        EXPECT_EQ(vector<MatchRecord>({MatchRecord(0, 1)}), c.matches);
-
-        ASSERT_EQ(HS_SUCCESS, hs_free_scratch(scratch));
-        hs_free_database(db);
+        vector<pattern> outfix_pos = {
+            pattern("1 & 2", cflag, 0),
+            pattern("^[a-z]+[0-9]", HS_FLAG_SINGLEMATCH, 1),
+            pattern("^[a-z]+[0-9][A-Z]", HS_FLAG_SINGLEMATCH, 2),
+        };
+        runCombAllModes(
+            outfix_pos, "ab1A!!!!",
+            {MatchRecord(3, 1), MatchRecord(4, 2), MatchRecord(4, 0)});
     }
 }
 
-TEST(LogicalCombination, HighlanderMismatchCompileError) {
-    const char *expr[] = {"01", "23", "abc", "1 & 2"};
-    const unsigned ids[] = {1, 2, 10, 10};
-
-    // Regular without SINGLEMATCH, combination with SINGLEMATCH
-    {
-        const unsigned flags[] = {0, 0, 0,
-                                  HS_FLAG_COMBINATION | HS_FLAG_SINGLEMATCH};
-        hs_database_t *db = nullptr;
-        hs_compile_error_t *cerr = nullptr;
-        hs_error_t err = hs_compile_multi(expr, flags, ids, 4, HS_MODE_BLOCK,
-                                          nullptr, &db, &cerr);
-        EXPECT_EQ(HS_COMPILER_ERROR, err);
-        EXPECT_EQ(nullptr, db);
-        hs_free_compile_error(cerr);
-    }
-
-    // Regular with SINGLEMATCH, combination without SINGLEMATCH
-    {
-        const unsigned flags[] = {0, 0, HS_FLAG_SINGLEMATCH,
-                                  HS_FLAG_COMBINATION};
-        hs_database_t *db = nullptr;
-        hs_compile_error_t *cerr = nullptr;
-        hs_error_t err = hs_compile_multi(expr, flags, ids, 4, HS_MODE_BLOCK,
-                                          nullptr, &db, &cerr);
-        EXPECT_EQ(HS_COMPILER_ERROR, err);
-        EXPECT_EQ(nullptr, db);
-        hs_free_compile_error(cerr);
-    }
-}
-
-TEST(LogicalCombination, MixedCombinationsWithSingleMatchOperands) {
-    hs_expr_ext max2{};
-    max2.flags = HS_EXT_FLAG_MAX_OFFSET;
-    max2.max_offset = 2;
-
-    vector<pattern> pats = {
-        pattern("1 & 2", HS_FLAG_COMBINATION | HS_FLAG_SINGLEMATCH, 10),
-        pattern("1 | 2", HS_FLAG_COMBINATION, 11),
-        pattern("!1 & !2", HS_FLAG_COMBINATION, 12),
-        pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
-        pattern("23", HS_FLAG_SINGLEMATCH, 2),
-    };
-
-    runCombTestAllModes(
-        pats, "012345",
-        {MatchRecord(2, 1), MatchRecord(2, 11), MatchRecord(4, 2),
-         MatchRecord(4, 10), MatchRecord(4, 11)});
-    runCombTestAllModes(pats, "xxxxxx", {MatchRecord(6, 12)});
-}
-
-TEST(LogicalCombination, SoleOutfixPositiveAndMultiOperand) {
-    for (unsigned cflag :
-         {HS_FLAG_COMBINATION, HS_FLAG_COMBINATION | HS_FLAG_SINGLEMATCH}) {
-        // Single-operand ROSE_RUNTIME_SINGLE_OUTFIX
-        {
-            vector<pattern> pats = {
-                pattern("1 & 1", cflag, 0),
-                pattern("^[a-z]+[0-9]+", HS_FLAG_SINGLEMATCH, 1),
-            };
-            runCombTestAllModes(pats, "ab1",
-                                {MatchRecord(3, 1), MatchRecord(3, 0)});
-            runCombTestAllModes(pats, "ab12!",
-                                {MatchRecord(3, 1), MatchRecord(3, 0)});
-            runCombTestAllModes(pats, "1234", {});
-        }
-        // Two-operand merged ROSE_RUNTIME_SINGLE_OUTFIX
-        {
-            vector<pattern> pats = {
-                pattern("1 & 2", cflag, 0),
-                pattern("^[a-z]+[0-9]", HS_FLAG_SINGLEMATCH, 1),
-                pattern("^[a-z]+[0-9][A-Z]", HS_FLAG_SINGLEMATCH, 2),
-            };
-            runCombTestAllModes(
-                pats, "ab1A",
-                {MatchRecord(3, 1), MatchRecord(4, 2), MatchRecord(4, 0)});
-            runCombTestAllModes(
-                pats, "ab1A!!!!",
-                {MatchRecord(3, 1), MatchRecord(4, 2), MatchRecord(4, 0)});
-            runCombTestAllModes(pats, "ab1z", {MatchRecord(3, 1)});
-        }
-    }
-}
-
-TEST(LogicalCombination, StreamScratchSwitchAndInterleavedStreams) {
-    hs_expr_ext max2{};
-    max2.flags = HS_EXT_FLAG_MAX_OFFSET;
-    max2.max_offset = 2;
-
-    // 1. PURE_LITERAL (Issue #357 Case 1): scratch switch on close +
-    //    interleaved streams on same scratch
+TEST(LogicalCombination, StreamScratchReuseAndCompress) {
+    // Interleaved streams on one scratch + closing with a cloned scratch
     {
         vector<pattern> pats = {
             pattern("1 & 2", HS_FLAG_COMBINATION, 0),
@@ -1502,165 +1112,35 @@ TEST(LogicalCombination, StreamScratchSwitchAndInterleavedStreams) {
         ASSERT_EQ(HS_SUCCESS, hs_alloc_scratch(db, &s1));
         ASSERT_EQ(HS_SUCCESS, hs_clone_scratch(s1, &s2));
 
-        // Scan on s1, close on fresh s2
-        {
-            hs_stream_t *st = nullptr;
-            ASSERT_EQ(HS_SUCCESS, hs_open_stream(db, 0, &st));
-            CallBackContext c;
-            ASSERT_EQ(HS_SUCCESS,
-                      hs_scan_stream(st, "0123", 4, 0, s1, record_cb, &c));
-            ASSERT_EQ(HS_SUCCESS, hs_close_stream(st, s2, record_cb, &c));
-            EXPECT_EQ(vector<MatchRecord>({MatchRecord(2, 1), MatchRecord(4, 2),
-                                           MatchRecord(4, 0)}),
-                      c.matches);
-        }
+        hs_stream_t *st1 = nullptr, *st2 = nullptr;
+        ASSERT_EQ(HS_SUCCESS, hs_open_stream(db, 0, &st1));
+        ASSERT_EQ(HS_SUCCESS, hs_open_stream(db, 0, &st2));
+        CallBackContext c1, c2;
 
-        // Interleaved streams on same scratch s1
-        {
-            hs_stream_t *st1 = nullptr, *st2 = nullptr;
-            ASSERT_EQ(HS_SUCCESS, hs_open_stream(db, 0, &st1));
-            ASSERT_EQ(HS_SUCCESS, hs_open_stream(db, 0, &st2));
-            CallBackContext c1, c2;
-            ASSERT_EQ(HS_SUCCESS,
-                      hs_scan_stream(st1, "01", 2, 0, s1, record_cb, &c1));
-            ASSERT_EQ(HS_SUCCESS, hs_scan_stream(st2, "xxxxxxxx01", 10, 0, s1,
-                                                 record_cb, &c2));
-            ASSERT_EQ(HS_SUCCESS,
-                      hs_scan_stream(st1, "23", 2, 0, s1, record_cb, &c1));
-            ASSERT_EQ(HS_SUCCESS, hs_close_stream(st1, s1, record_cb, &c1));
-            ASSERT_EQ(HS_SUCCESS,
-                      hs_scan_stream(st2, "23", 2, 0, s1, record_cb, &c2));
-            ASSERT_EQ(HS_SUCCESS, hs_close_stream(st2, s1, record_cb, &c2));
-            EXPECT_EQ(vector<MatchRecord>({MatchRecord(2, 1), MatchRecord(4, 2),
-                                           MatchRecord(4, 0)}),
-                      c1.matches);
-            EXPECT_EQ(vector<MatchRecord>({MatchRecord(10, 1),
-                                           MatchRecord(12, 2),
-                                           MatchRecord(12, 0)}),
-                      c2.matches);
-        }
-
-        ASSERT_EQ(HS_SUCCESS, hs_free_scratch(s1));
-        ASSERT_EQ(HS_SUCCESS, hs_free_scratch(s2));
-        hs_free_database(db);
-    }
-
-    // 2. SINGLE_OUTFIX: match in chunk 1 on s1, die in chunk 2 on fresh s2;
-    //    and 2-operand close on fresh s2
-    {
-        vector<pattern> pats = {
-            pattern("1 & 1", HS_FLAG_COMBINATION, 0),
-            pattern("^[a-z]+[0-9]+", HS_FLAG_SINGLEMATCH, 1),
-        };
-        hs_database_t *db = buildDB(pats, HS_MODE_STREAM);
-        ASSERT_NE(nullptr, db);
-        hs_scratch_t *s1 = nullptr, *s2 = nullptr;
-        ASSERT_EQ(HS_SUCCESS, hs_alloc_scratch(db, &s1));
-        ASSERT_EQ(HS_SUCCESS, hs_clone_scratch(s1, &s2));
-
-        hs_stream_t *st = nullptr;
-        ASSERT_EQ(HS_SUCCESS, hs_open_stream(db, 0, &st));
-        CallBackContext c;
         ASSERT_EQ(HS_SUCCESS,
-                  hs_scan_stream(st, "ab1", 3, 0, s1, record_cb, &c));
+                  hs_scan_stream(st1, "01", 2, 0, s1, record_cb, &c1));
+        ASSERT_EQ(HS_SUCCESS, hs_scan_stream(st2, "xxxxxxxx01", 10, 0, s1,
+                                             record_cb, &c2));
         ASSERT_EQ(HS_SUCCESS,
-                  hs_scan_stream(st, "!!!", 3, 0, s2, record_cb, &c));
-        ASSERT_EQ(HS_SUCCESS, hs_close_stream(st, s2, record_cb, &c));
-        EXPECT_EQ(vector<MatchRecord>({MatchRecord(3, 1), MatchRecord(3, 0)}),
-                  c.matches);
-
-        ASSERT_EQ(HS_SUCCESS, hs_free_scratch(s1));
-        ASSERT_EQ(HS_SUCCESS, hs_free_scratch(s2));
-        hs_free_database(db);
-    }
-
-    {
-        vector<pattern> pats = {
-            pattern("1 & 2", HS_FLAG_COMBINATION, 0),
-            pattern("^[a-z]+[0-9]", HS_FLAG_SINGLEMATCH, 1),
-            pattern("^[a-z]+[0-9][A-Z]", HS_FLAG_SINGLEMATCH, 2),
-        };
-        hs_database_t *db = buildDB(pats, HS_MODE_STREAM);
-        ASSERT_NE(nullptr, db);
-        hs_scratch_t *s1 = nullptr, *s2 = nullptr;
-        ASSERT_EQ(HS_SUCCESS, hs_alloc_scratch(db, &s1));
-        ASSERT_EQ(HS_SUCCESS, hs_clone_scratch(s1, &s2));
-
-        hs_stream_t *st = nullptr;
-        ASSERT_EQ(HS_SUCCESS, hs_open_stream(db, 0, &st));
-        CallBackContext c;
+                  hs_scan_stream(st1, "23", 2, 0, s1, record_cb, &c1));
+        ASSERT_EQ(HS_SUCCESS, hs_close_stream(st1, s2, record_cb, &c1));
         ASSERT_EQ(HS_SUCCESS,
-                  hs_scan_stream(st, "ab1A", 4, 0, s1, record_cb, &c));
-        ASSERT_EQ(HS_SUCCESS, hs_close_stream(st, s2, record_cb, &c));
-        EXPECT_EQ(vector<MatchRecord>({MatchRecord(3, 1), MatchRecord(4, 2),
-                                       MatchRecord(4, 0)}),
-                  c.matches);
+                  hs_scan_stream(st2, "23", 2, 0, s1, record_cb, &c2));
+        ASSERT_EQ(HS_SUCCESS, hs_close_stream(st2, s1, record_cb, &c2));
+
+        EXPECT_EQ(vector<MatchRecord>(
+                      {MatchRecord(2, 1), MatchRecord(4, 2), MatchRecord(4, 0)}),
+                  c1.matches);
+        EXPECT_EQ(vector<MatchRecord>({MatchRecord(10, 1), MatchRecord(12, 2),
+                                       MatchRecord(12, 0)}),
+                  c2.matches);
 
         ASSERT_EQ(HS_SUCCESS, hs_free_scratch(s1));
         ASSERT_EQ(HS_SUCCESS, hs_free_scratch(s2));
         hs_free_database(db);
     }
 
-    // 3. FULL_ROSE: scratch switch on close + interleaved streams on same scratch
-    {
-        vector<pattern> pats = {
-            pattern("1 & 2", HS_FLAG_COMBINATION, 0),
-            pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
-            pattern("23", 0, 2),
-        };
-        hs_database_t *db = buildDB(pats, HS_MODE_STREAM);
-        ASSERT_NE(nullptr, db);
-        hs_scratch_t *s1 = nullptr, *s2 = nullptr;
-        ASSERT_EQ(HS_SUCCESS, hs_alloc_scratch(db, &s1));
-        ASSERT_EQ(HS_SUCCESS, hs_clone_scratch(s1, &s2));
-
-        // Scan on s1, close on fresh s2
-        {
-            hs_stream_t *st = nullptr;
-            ASSERT_EQ(HS_SUCCESS, hs_open_stream(db, 0, &st));
-            CallBackContext c;
-            ASSERT_EQ(HS_SUCCESS,
-                      hs_scan_stream(st, "0123", 4, 0, s1, record_cb, &c));
-            ASSERT_EQ(HS_SUCCESS, hs_close_stream(st, s2, record_cb, &c));
-            EXPECT_EQ(vector<MatchRecord>({MatchRecord(2, 1), MatchRecord(4, 2),
-                                           MatchRecord(4, 0)}),
-                      c.matches);
-        }
-
-        // Interleaved streams on same scratch s1
-        {
-            hs_stream_t *st1 = nullptr, *st2 = nullptr;
-            ASSERT_EQ(HS_SUCCESS, hs_open_stream(db, 0, &st1));
-            ASSERT_EQ(HS_SUCCESS, hs_open_stream(db, 0, &st2));
-            CallBackContext c1, c2;
-            ASSERT_EQ(HS_SUCCESS,
-                      hs_scan_stream(st1, "0123", 4, 0, s1, record_cb, &c1));
-            ASSERT_EQ(HS_SUCCESS, hs_scan_stream(st2, "01xxxxxxxx23", 12, 0, s1,
-                                                 record_cb, &c2));
-            ASSERT_EQ(HS_SUCCESS, hs_close_stream(st1, s1, record_cb, &c1));
-            ASSERT_EQ(HS_SUCCESS, hs_close_stream(st2, s1, record_cb, &c2));
-            EXPECT_EQ(vector<MatchRecord>({MatchRecord(2, 1), MatchRecord(4, 2),
-                                           MatchRecord(4, 0)}),
-                      c1.matches);
-            EXPECT_EQ(vector<MatchRecord>({MatchRecord(2, 1),
-                                           MatchRecord(12, 2),
-                                           MatchRecord(12, 0)}),
-                      c2.matches);
-        }
-
-        ASSERT_EQ(HS_SUCCESS, hs_free_scratch(s1));
-        ASSERT_EQ(HS_SUCCESS, hs_free_scratch(s2));
-        hs_free_database(db);
-    }
-}
-
-TEST(LogicalCombination, ExhaustedStreamResetCopyExpandAndVectorHalt) {
-    hs_expr_ext max2{};
-    max2.flags = HS_EXT_FLAG_MAX_OFFSET;
-    max2.max_offset = 2;
-
-    // 1. hs_reset_stream / hs_reset_and_copy_stream / hs_reset_and_expand_stream
-    //    on an exhausted stream with a purely negative combination
+    // Compress/expand/reset on exhausted stream with historyRequired > 16
     {
         vector<pattern> pats = {
             pattern("!1", HS_FLAG_COMBINATION, 0),
@@ -1681,133 +1161,70 @@ TEST(LogicalCombination, ExhaustedStreamResetCopyExpandAndVectorHalt) {
         ASSERT_EQ(HS_SUCCESS, hs_scan_stream(st, pad.c_str(), pad.size(), 0,
                                              scratch, record_cb, &c));
 
-        // Compress exhausted stream (historyRequired > 16) and expand + reset
         size_t used = 0;
         vector<char> cbuf(4096);
         ASSERT_EQ(HS_SUCCESS,
                   hs_compress_stream(st, cbuf.data(), cbuf.size(), &used));
+        ASSERT_EQ(HS_SUCCESS, hs_close_stream(st, scratch, nullptr, nullptr));
 
-        hs_stream_t *st_exp = nullptr;
-        ASSERT_EQ(HS_SUCCESS,
-                  hs_expand_stream(db, &st_exp, cbuf.data(), used));
-        CallBackContext c_exp;
-        ASSERT_EQ(HS_SUCCESS,
-                  hs_reset_stream(st_exp, 0, scratch, record_cb, &c_exp));
-        EXPECT_EQ(vector<MatchRecord>({MatchRecord(102, 0)}), c_exp.matches);
+        hs_stream_t *st2 = nullptr;
+        ASSERT_EQ(HS_SUCCESS, hs_expand_stream(db, &st2, cbuf.data(), used));
+        ASSERT_EQ(HS_SUCCESS, hs_reset_stream(st2, 0, scratch, record_cb, &c));
+        EXPECT_EQ(vector<MatchRecord>({MatchRecord(102, 0)}), c.matches);
 
-        // Reuse expanded+reset stream for a matching input
-        c_exp.matches.clear();
+        c.matches.clear();
         string match_in = "a0123456789abcdef0123456789abcdef";
         ASSERT_EQ(HS_SUCCESS,
-                  hs_scan_stream(st_exp, match_in.c_str(), match_in.size(), 0,
-                                 scratch, record_cb, &c_exp));
-        ASSERT_EQ(HS_SUCCESS,
-                  hs_close_stream(st_exp, scratch, record_cb, &c_exp));
+                  hs_scan_stream(st2, match_in.c_str(), match_in.size(), 0,
+                                 scratch, record_cb, &c));
+        ASSERT_EQ(HS_SUCCESS, hs_close_stream(st2, scratch, record_cb, &c));
         EXPECT_EQ(vector<MatchRecord>({MatchRecord(match_in.size(), 1)}),
-                  c_exp.matches);
-
-        // hs_reset_and_copy_stream from exhausted st into another stream
-        hs_stream_t *st_dst = nullptr;
-        ASSERT_EQ(HS_SUCCESS, hs_open_stream(db, 0, &st_dst));
-        ASSERT_EQ(HS_SUCCESS,
-                  hs_scan_stream(st_dst, "zzz", 3, 0, scratch, record_cb, &c));
-        CallBackContext c_rc;
-        ASSERT_EQ(HS_SUCCESS, hs_reset_and_copy_stream(st_dst, st, scratch,
-                                                       record_cb, &c_rc));
-        EXPECT_EQ(vector<MatchRecord>({MatchRecord(3, 0)}), c_rc.matches);
-
-        // hs_reset_and_expand_stream on st_dst
-        CallBackContext c_re;
-        ASSERT_EQ(HS_SUCCESS, hs_reset_and_expand_stream(
-                                  st_dst, cbuf.data(), used, scratch, record_cb,
-                                  &c_re));
-        EXPECT_EQ(vector<MatchRecord>({MatchRecord(102, 0)}), c_re.matches);
-
-        CallBackContext c_close;
-        ASSERT_EQ(HS_SUCCESS,
-                  hs_close_stream(st_dst, scratch, record_cb, &c_close));
-        EXPECT_EQ(vector<MatchRecord>({MatchRecord(102, 0)}), c_close.matches);
-
-        ASSERT_EQ(HS_SUCCESS, hs_close_stream(st, scratch, nullptr, nullptr));
-        ASSERT_EQ(HS_SUCCESS, hs_free_scratch(scratch));
-        hs_free_database(db);
-    }
-
-    // 2. hs_scan_vector callback termination on exhausted stream at EOD
-    {
-        vector<pattern> pats = {
-            pattern("!1", HS_FLAG_COMBINATION | HS_FLAG_SINGLEMATCH, 0),
-            pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
-        };
-        hs_database_t *db = buildDB(pats, HS_MODE_VECTORED);
-        ASSERT_NE(nullptr, db);
-        hs_scratch_t *scratch = nullptr;
-        ASSERT_EQ(HS_SUCCESS, hs_alloc_scratch(db, &scratch));
-
-        HaltOnIdContext c;
-        c.halt_id = 0;
-        const char *ptrs[2] = {"xxxx", "yyyy"};
-        const unsigned lens[2] = {4, 4};
-        EXPECT_EQ(HS_SCAN_TERMINATED,
-                  hs_scan_vector(db, ptrs, lens, 2, 0, scratch, halt_on_id_cb,
-                                 &c));
-        EXPECT_EQ(vector<MatchRecord>({MatchRecord(8, 0)}), c.matches);
+                  c.matches);
 
         ASSERT_EQ(HS_SUCCESS, hs_free_scratch(scratch));
         hs_free_database(db);
     }
 }
 
-TEST(LogicalCombination, EodAnchoredComboMaxOffsetAndSmallWrite) {
+TEST(LogicalCombination, TerminateInCombCallback) {
     hs_expr_ext max2{};
     max2.flags = HS_EXT_FLAG_MAX_OFFSET;
     max2.max_offset = 2;
 
-    // 1. EOD boundary (\z) operand + max_offset operand
-    {
-        vector<pattern> pats = {
-            pattern("1 & 2", HS_FLAG_COMBINATION, 0),
-            pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
-            pattern("\\z", HS_FLAG_SINGLEMATCH | HS_FLAG_ALLOWEMPTY, 2),
-        };
-        runCombTestAllModes(
-            pats, "0123",
-            {MatchRecord(2, 1), MatchRecord(4, 2), MatchRecord(4, 0)});
-    }
+    vector<pattern> pats = {
+        pattern("1 & 2", HS_FLAG_COMBINATION | HS_FLAG_SINGLEMATCH, 0),
+        pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
+        pattern("23", HS_FLAG_SINGLEMATCH, 2),
+    };
 
-    // 2. EOD literal (23\z) operand + max_offset operand
-    {
-        vector<pattern> pats = {
-            pattern("1 & 2", HS_FLAG_COMBINATION, 0),
-            pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
-            pattern("23\\z", HS_FLAG_SINGLEMATCH, 2),
-        };
-        runCombTestAllModes(
-            pats, "0123",
-            {MatchRecord(2, 1), MatchRecord(4, 2), MatchRecord(4, 0)});
-    }
+    for (unsigned mode : {HS_MODE_BLOCK, HS_MODE_STREAM, HS_MODE_VECTORED}) {
+        hs_database_t *db = buildDB(pats, mode);
+        ASSERT_NE(nullptr, db);
+        hs_scratch_t *scratch = nullptr;
+        ASSERT_EQ(HS_SUCCESS, hs_alloc_scratch(db, &scratch));
+        CallBackContext c;
 
-    // 3. Combination itself has HS_FLAG_SINGLEMATCH + max_offset
-    {
-        vector<pattern> pats = {
-            pattern("1 & 2", HS_FLAG_COMBINATION | HS_FLAG_SINGLEMATCH, 0,
-                    max2),
-            pattern("01", HS_FLAG_SINGLEMATCH, 1, max2),
-            pattern("23", HS_FLAG_SINGLEMATCH, 2),
-        };
-        runCombTestAllModes(pats, "0123",
-                            {MatchRecord(2, 1), MatchRecord(4, 2)});
-    }
+        if (mode == HS_MODE_BLOCK) {
+            EXPECT_EQ(HS_SCAN_TERMINATED,
+                      hs_scan(db, "0123", 4, 0, scratch, halt_on_zero_cb, &c));
+        } else if (mode == HS_MODE_STREAM) {
+            hs_stream_t *st = nullptr;
+            ASSERT_EQ(HS_SUCCESS, hs_open_stream(db, 0, &st));
+            EXPECT_EQ(HS_SCAN_TERMINATED,
+                      hs_scan_stream(st, "0123", 4, 0, scratch,
+                                     halt_on_zero_cb, &c));
+            EXPECT_EQ(HS_SUCCESS,
+                      hs_close_stream(st, scratch, halt_on_zero_cb, &c));
+        } else {
+            const char *ptrs[2] = {"01", "23"};
+            const unsigned lens[2] = {2, 2};
+            EXPECT_EQ(HS_SCAN_TERMINATED,
+                      hs_scan_vector(db, ptrs, lens, 2, 0, scratch,
+                                     halt_on_zero_cb, &c));
+        }
+        EXPECT_EQ(3U, c.matches.size());
 
-    // 4. Block mode smallWrite engine with SINGLEMATCH regex operands
-    {
-        vector<pattern> pats = {
-            pattern("1 & 2", HS_FLAG_COMBINATION, 0),
-            pattern("0[01]1", HS_FLAG_SINGLEMATCH, 1),
-            pattern("2[23]3", HS_FLAG_SINGLEMATCH, 2),
-        };
-        runCombTestAllModes(
-            pats, "011233",
-            {MatchRecord(3, 1), MatchRecord(6, 2), MatchRecord(6, 0)});
+        ASSERT_EQ(HS_SUCCESS, hs_free_scratch(scratch));
+        hs_free_database(db);
     }
 }

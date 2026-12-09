@@ -11,6 +11,6 @@ EXTRA_NM_FLAG=${4:-}
 LIBC_SO=$(${CC} --print-file-name=${LIBC})
 
 NM_FLAG="-f"
-# get all symbols from libc and turn them into patterns (no -D flag for static libs)
-${NM} ${NM_FLAG} posix ${EXTRA_NM_FLAG} -g ${LIBC_SO} | sed 's/\([^ @]*\).*/^\1$/' > ${LIBCSYMS}
+# get all unique symbol names from libc as plain literals (no -D flag for static libs)
+${NM} ${NM_FLAG} posix ${EXTRA_NM_FLAG} -g ${LIBC_SO} | tr -d '\r' | sed 's/\([^ @]*\).*/\1/' | grep -v '^$' | LC_ALL=C sort -u > ${LIBCSYMS}
 

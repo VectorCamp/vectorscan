@@ -32,12 +32,12 @@ if [ -z "${OUT}" ]; then
     echo "$0: could not determine the output object from the build command" >&2
     exit 1
 fi
-if [ ! -r "${KEEPSYMS_IN}" ]; then
+if [ ! -f "${KEEPSYMS_IN}" ] || [ ! -r "${KEEPSYMS_IN}" ]; then
     echo "$0: cannot read ${KEEPSYMS_IN}" >&2
     exit 1
 fi
-if [ ! -r "${LIBCSYMS}" ]; then
-    echo "$0: cannot read ${LIBCSYMS}" >&2
+if [ ! -f "${LIBCSYMS}" ] || [ ! -r "${LIBCSYMS}" ] || [ ! -s "${LIBCSYMS}" ]; then
+    echo "$0: cannot read non-empty ${LIBCSYMS}" >&2
     exit 1
 fi
 trap cleanup INT QUIT EXIT

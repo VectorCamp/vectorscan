@@ -174,6 +174,138 @@ using boost::lexical_cast;
 
 namespace ue2 {
 
+namespace {
+struct GreyOption {
+    const char *name;
+    bool Grey::*bool_member;
+    u32 Grey::*u32_member;
+
+    constexpr GreyOption(const char *n, bool Grey::*m)
+        : name(n), bool_member(m), u32_member(nullptr) {}
+    constexpr GreyOption(const char *n, u32 Grey::*m)
+        : name(n), bool_member(nullptr), u32_member(m) {}
+};
+
+#define G_OPT(k) GreyOption(#k, &Grey::k)
+const GreyOption kGreyOptions[] = {
+    G_OPT(optimiseComponentTree),
+    G_OPT(calcComponents),
+    G_OPT(performGraphSimplification),
+    G_OPT(prefilterReductions),
+    G_OPT(removeEdgeRedundancy),
+    G_OPT(allowGough),
+    G_OPT(allowHaigLit),
+    G_OPT(allowLitHaig),
+    G_OPT(allowLbr),
+    G_OPT(allowMcClellan),
+    G_OPT(allowSheng),
+    G_OPT(allowMcSheng),
+    G_OPT(allowPuff),
+    G_OPT(allowLiteral),
+    G_OPT(allowViolet),
+    G_OPT(allowExtendedNFA),
+    G_OPT(allowLimExNFA),
+    G_OPT(allowAnchoredAcyclic),
+    G_OPT(allowSmallLiteralSet),
+    G_OPT(allowCastle),
+    G_OPT(allowDecoratedLiteral),
+    G_OPT(allowNoodle),
+    G_OPT(allowApproximateMatching),
+    G_OPT(fdrAllowTeddy),
+    G_OPT(fdrAllowFlood),
+    G_OPT(violetAvoidSuffixes),
+    G_OPT(violetAvoidWeakInfixes),
+    G_OPT(violetDoubleCut),
+    G_OPT(violetExtractStrongLiterals),
+    G_OPT(violetLiteralChains),
+    G_OPT(violetDoubleCutLiteralLen),
+    G_OPT(violetEarlyCleanLiteralLen),
+    G_OPT(puffImproveHead),
+    G_OPT(castleExclusive),
+    G_OPT(mergeSEP),
+    G_OPT(mergeRose),
+    G_OPT(mergeSuffixes),
+    G_OPT(mergeOutfixes),
+    G_OPT(onlyOneOutfix),
+    G_OPT(allowShermanStates),
+    G_OPT(allowMcClellan8),
+    G_OPT(allowWideStates),
+    G_OPT(highlanderPruneDFA),
+    G_OPT(minimizeDFA),
+    G_OPT(accelerateDFA),
+    G_OPT(accelerateNFA),
+    G_OPT(reverseAccelerate),
+    G_OPT(squashNFA),
+    G_OPT(compressNFAState),
+    G_OPT(numberNFAStatesWrong),
+    G_OPT(allowZombies),
+    G_OPT(floodAsPuffette),
+    G_OPT(nfaForceSize),
+    G_OPT(highlanderSquash),
+    G_OPT(maxHistoryAvailable),
+    G_OPT(minHistoryAvailable),
+    G_OPT(maxAnchoredRegion),
+    G_OPT(minRoseLiteralLength),
+    G_OPT(minRoseNetflowLiteralLength),
+    G_OPT(maxRoseNetflowEdges),
+    G_OPT(maxEditDistance),
+    G_OPT(minExtBoundedRepeatSize),
+    G_OPT(goughCopyPropagate),
+    G_OPT(goughRegisterAllocate),
+    G_OPT(shortcutLiterals),
+    G_OPT(roseGraphReduction),
+    G_OPT(roseRoleAliasing),
+    G_OPT(roseMasks),
+    G_OPT(roseConvertFloodProneSuffixes),
+    G_OPT(roseMergeRosesDuringAliasing),
+    G_OPT(roseMultiTopRoses),
+    G_OPT(roseHamsterMasks),
+    G_OPT(roseLookaroundMasks),
+    G_OPT(roseMcClellanPrefix),
+    G_OPT(roseMcClellanSuffix),
+    G_OPT(roseMcClellanOutfix),
+    G_OPT(roseTransformDelay),
+    G_OPT(earlyMcClellanPrefix),
+    G_OPT(earlyMcClellanInfix),
+    G_OPT(earlyMcClellanSuffix),
+    G_OPT(allowSomChain),
+    G_OPT(allowCountingMiracles),
+    G_OPT(somMaxRevNfaLength),
+    G_OPT(hamsterAccelForward),
+    G_OPT(hamsterAccelReverse),
+    G_OPT(miracleHistoryBonus),
+    G_OPT(equivalenceEnable),
+    G_OPT(allowSmallWrite),
+    G_OPT(allowSmallWriteSheng),
+    G_OPT(smallWriteLargestBuffer),
+    G_OPT(smallWriteLargestBufferBad),
+    G_OPT(limitSmallWriteOutfixSize),
+    G_OPT(smallWriteMaxPatterns),
+    G_OPT(smallWriteMaxLiterals),
+    G_OPT(smallWriteMergeBatchSize),
+    G_OPT(allowTamarama),
+    G_OPT(tamaChunkSize),
+    G_OPT(limitPatternCount),
+    G_OPT(limitPatternLength),
+    G_OPT(limitGraphVertices),
+    G_OPT(limitGraphEdges),
+    G_OPT(limitReportCount),
+    G_OPT(limitLiteralCount),
+    G_OPT(limitLiteralLength),
+    G_OPT(limitLiteralMatcherChars),
+    G_OPT(limitLiteralMatcherSize),
+    G_OPT(limitRoseRoleCount),
+    G_OPT(limitRoseEngineCount),
+    G_OPT(limitRoseAnchoredSize),
+    G_OPT(limitEngineSize),
+    G_OPT(limitDFASize),
+    G_OPT(limitNFASize),
+    G_OPT(limitLBRSize),
+    G_OPT(limitApproxMatchingVertices),
+};
+#undef G_OPT
+} // namespace
+
 void applyGreyOverrides(Grey *g, const string &s) {
     string::const_iterator p = s.begin();
     string::const_iterator pe = s.end();
@@ -209,140 +341,36 @@ void applyGreyOverrides(Grey *g, const string &s) {
         }
         bool done = false;
 
-        /* surely there exists a nice template to go with this macro to make
-         * all the boring code disappear */
-#define G_UPDATE(k) do {                                                \
-            if (key == ""#k) { g->k = value; done = 1;}                 \
-            if (key == "help") {                                        \
-                printf("\t%-30s\tdefault: %s\n", #k,                    \
-                       lexical_cast<string>(defaultg.k).c_str());       \
-            }                                                           \
-        } while (0)
-
-        G_UPDATE(optimiseComponentTree);
-        G_UPDATE(calcComponents);
-        G_UPDATE(performGraphSimplification);
-        G_UPDATE(prefilterReductions);
-        G_UPDATE(removeEdgeRedundancy);
-        G_UPDATE(allowGough);
-        G_UPDATE(allowHaigLit);
-        G_UPDATE(allowLitHaig);
-        G_UPDATE(allowLbr);
-        G_UPDATE(allowMcClellan);
-        G_UPDATE(allowSheng);
-        G_UPDATE(allowMcSheng);
-        G_UPDATE(allowPuff);
-        G_UPDATE(allowLiteral);
-        G_UPDATE(allowViolet);
-        G_UPDATE(allowExtendedNFA);
-        G_UPDATE(allowLimExNFA);
-        G_UPDATE(allowAnchoredAcyclic);
-        G_UPDATE(allowSmallLiteralSet);
-        G_UPDATE(allowCastle);
-        G_UPDATE(allowDecoratedLiteral);
-        G_UPDATE(allowNoodle);
-        G_UPDATE(allowApproximateMatching);
-        G_UPDATE(fdrAllowTeddy);
-        G_UPDATE(fdrAllowFlood);
-        G_UPDATE(violetAvoidSuffixes);
-        G_UPDATE(violetAvoidWeakInfixes);
-        G_UPDATE(violetDoubleCut);
-        G_UPDATE(violetExtractStrongLiterals);
-        G_UPDATE(violetLiteralChains);
-        G_UPDATE(violetDoubleCutLiteralLen);
-        G_UPDATE(violetEarlyCleanLiteralLen);
-        G_UPDATE(puffImproveHead);
-        G_UPDATE(castleExclusive);
-        G_UPDATE(mergeSEP);
-        G_UPDATE(mergeRose);
-        G_UPDATE(mergeSuffixes);
-        G_UPDATE(mergeOutfixes);
-        G_UPDATE(onlyOneOutfix);
-        G_UPDATE(allowShermanStates);
-        G_UPDATE(allowMcClellan8);
-        G_UPDATE(allowWideStates);
-        G_UPDATE(highlanderPruneDFA);
-        G_UPDATE(minimizeDFA);
-        G_UPDATE(accelerateDFA);
-        G_UPDATE(accelerateNFA);
-        G_UPDATE(reverseAccelerate);
-        G_UPDATE(squashNFA);
-        G_UPDATE(compressNFAState);
-        G_UPDATE(numberNFAStatesWrong);
-        G_UPDATE(allowZombies);
-        G_UPDATE(floodAsPuffette);
-        G_UPDATE(nfaForceSize);
-        G_UPDATE(highlanderSquash);
-        G_UPDATE(maxHistoryAvailable);
-        G_UPDATE(minHistoryAvailable);
-        G_UPDATE(maxAnchoredRegion);
-        G_UPDATE(minRoseLiteralLength);
-        G_UPDATE(minRoseNetflowLiteralLength);
-        G_UPDATE(maxRoseNetflowEdges);
-        G_UPDATE(maxEditDistance);
-        G_UPDATE(minExtBoundedRepeatSize);
-        G_UPDATE(goughCopyPropagate);
-        G_UPDATE(goughRegisterAllocate);
-        G_UPDATE(shortcutLiterals);
-        G_UPDATE(roseGraphReduction);
-        G_UPDATE(roseRoleAliasing);
-        G_UPDATE(roseMasks);
-        G_UPDATE(roseConvertFloodProneSuffixes);
-        G_UPDATE(roseMergeRosesDuringAliasing);
-        G_UPDATE(roseMultiTopRoses);
-        G_UPDATE(roseHamsterMasks);
-        G_UPDATE(roseLookaroundMasks);
-        G_UPDATE(roseMcClellanPrefix);
-        G_UPDATE(roseMcClellanSuffix);
-        G_UPDATE(roseMcClellanOutfix);
-        G_UPDATE(roseTransformDelay);
-        G_UPDATE(earlyMcClellanPrefix);
-        G_UPDATE(earlyMcClellanInfix);
-        G_UPDATE(earlyMcClellanSuffix);
-        G_UPDATE(allowSomChain);
-        G_UPDATE(allowCountingMiracles);
-        G_UPDATE(somMaxRevNfaLength);
-        G_UPDATE(hamsterAccelForward);
-        G_UPDATE(hamsterAccelReverse);
-        G_UPDATE(miracleHistoryBonus);
-        G_UPDATE(equivalenceEnable);
-        G_UPDATE(allowSmallWrite);
-        G_UPDATE(allowSmallWriteSheng);
-        G_UPDATE(smallWriteLargestBuffer);
-        G_UPDATE(smallWriteLargestBufferBad);
-        G_UPDATE(limitSmallWriteOutfixSize);
-        G_UPDATE(smallWriteMaxPatterns);
-        G_UPDATE(smallWriteMaxLiterals);
-        G_UPDATE(smallWriteMergeBatchSize);
-        G_UPDATE(allowTamarama);
-        G_UPDATE(tamaChunkSize);
-        G_UPDATE(limitPatternCount);
-        G_UPDATE(limitPatternLength);
-        G_UPDATE(limitGraphVertices);
-        G_UPDATE(limitGraphEdges);
-        G_UPDATE(limitReportCount);
-        G_UPDATE(limitLiteralCount);
-        G_UPDATE(limitLiteralLength);
-        G_UPDATE(limitLiteralMatcherChars);
-        G_UPDATE(limitLiteralMatcherSize);
-        G_UPDATE(limitRoseRoleCount);
-        G_UPDATE(limitRoseEngineCount);
-        G_UPDATE(limitRoseAnchoredSize);
-        G_UPDATE(limitEngineSize);
-        G_UPDATE(limitDFASize);
-        G_UPDATE(limitNFASize);
-        G_UPDATE(limitLBRSize);
-        G_UPDATE(limitApproxMatchingVertices);
-
-#undef G_UPDATE
-        if (key == "simple_som") {
+        if (key == "help") {
+            for (const auto &opt : kGreyOptions) {
+                string val;
+                if (opt.bool_member) {
+                    val = lexical_cast<string>(defaultg.*(opt.bool_member));
+                } else if (opt.u32_member) {
+                    val = lexical_cast<string>(defaultg.*(opt.u32_member));
+                }
+                printf("\t%-30s\tdefault: %s\n", opt.name, val.c_str());
+            }
+        } else {
+            for (const auto &opt : kGreyOptions) {
+                if (key == opt.name) {
+                    if (opt.bool_member) {
+                        g->*(opt.bool_member) = (value != 0);
+                    } else if (opt.u32_member) {
+                        g->*(opt.u32_member) = value;
+                    }
+                    done = true;
+                    break;
+                }
+            }
+        }
+        if (!done && key == "simple_som") {
             g->allowHaigLit = false;
             g->allowLitHaig = false;
             g->allowSomChain = false;
             g->somMaxRevNfaLength = 0;
             done = true;
-        }
-        if (key == "forceOutfixesNFA") {
+        } else if (!done && key == "forceOutfixesNFA") {
             g->allowAnchoredAcyclic = false;
             g->allowCastle = false;
             g->allowDecoratedLiteral = false;
@@ -358,8 +386,7 @@ void applyGreyOverrides(Grey *g, const string &s) {
             g->allowSmallLiteralSet = false;
             g->roseMasks = false;
             done = true;
-        }
-        if (key == "forceOutfixesDFA") {
+        } else if (!done && key == "forceOutfixesDFA") {
             g->allowAnchoredAcyclic = false;
             g->allowCastle = false;
             g->allowDecoratedLiteral = false;
@@ -375,8 +402,7 @@ void applyGreyOverrides(Grey *g, const string &s) {
             g->allowSmallLiteralSet = false;
             g->roseMasks = false;
             done = true;
-        }
-        if (key == "forceOutfixes") {
+        } else if (!done && key == "forceOutfixes") {
             g->allowAnchoredAcyclic = false;
             g->allowCastle = false;
             g->allowDecoratedLiteral = false;

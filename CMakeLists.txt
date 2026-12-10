@@ -953,7 +953,9 @@ if (NOT FAT_RUNTIME)
         add_library(hs_exec OBJECT ${hs_exec_SRCS})
 
         add_library(hs_runtime STATIC src/hs_version.c src/hs_valid_platform.c $<TARGET_OBJECTS:hs_exec>)
-        set_target_properties(hs_runtime PROPERTIES LINKER_LANGUAGE C)
+        set_target_properties(hs_runtime PROPERTIES
+            LINKER_LANGUAGE C
+            EXPORT_COMPILE_COMMANDS OFF)
 
         add_library(hs_compile OBJECT ${hs_compile_SRCS})
         add_library(hs STATIC
@@ -1020,7 +1022,9 @@ else ()
             add_library(hs_runtime STATIC src/hs_version.c
                 $<TARGET_OBJECTS:hs_exec_common>
                 ${RUNTIME_LIBS})
-            set_target_properties(hs_runtime PROPERTIES LINKER_LANGUAGE C)
+            set_target_properties(hs_runtime PROPERTIES
+                LINKER_LANGUAGE C
+                EXPORT_COMPILE_COMMANDS OFF)
             add_library(hs_compile OBJECT ${hs_compile_SRCS})
 
             # we want the static lib for testing
@@ -1110,7 +1114,9 @@ else ()
             add_library(hs_runtime STATIC src/hs_version.c
                 $<TARGET_OBJECTS:hs_exec_common>
                 ${RUNTIME_LIBS})
-            set_target_properties(hs_runtime PROPERTIES LINKER_LANGUAGE C)
+            set_target_properties(hs_runtime PROPERTIES
+                LINKER_LANGUAGE C
+                EXPORT_COMPILE_COMMANDS OFF)
             add_library(hs_compile OBJECT ${hs_compile_SRCS})
 
             # we want the static lib for testing
@@ -1163,7 +1169,8 @@ if (BUILD_SHARED_LIBS)
         SOVERSION ${LIB_SOVERSION}
         OUTPUT_NAME hs_runtime
         MACOSX_RPATH ON
-        LINKER_LANGUAGE C)
+        LINKER_LANGUAGE C
+        EXPORT_COMPILE_COMMANDS OFF)
     install(TARGETS hs_runtime_shared
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}

@@ -26,9 +26,10 @@
 #  POSSIBILITY OF SUCH DAMAGE.
 #
 import json
+import os
 import sys
 
-#reads from the clang-tidy config file the first comment to ignore specific files
+# reads from the clang-tidy config file the first comment to ignore specific files
 # Get the paths from the command-line arguments
 # python3 ../source/scripts/change_command.py ../source/.clang-tidy ./compile_commands.json
 clang_tidy_config_path = sys.argv[1]
@@ -39,15 +40,28 @@ with open(compile_commands_path, 'r') as f:
     data = json.load(f)
 
 # Open the clang-tidy config file and read the first comment
+ignore_files = []
 with open(clang_tidy_config_path, 'r') as f:
     for line in f:
         if line.startswith('#'):
-            ignore_files = line[1:].strip().split(',')
+            ignore_files = [item.strip() for item in line[1:].strip().split(',') if item.strip()]
             break
 
-# Filter out the entries for the ignored files
-data = [entry for entry in data if not any(ignore_file in entry['file'] for ignore_file in ignore_files)]
+# Filter out ignored files and deduplicate identical compilation entries
+seen = set()
+filtered = []
+for entry in data:
+    file_path = entry['file']
+    if any(ignore_file in file_path for ignore_file in ignore_files):
+        continue
+    directory = entry.get('directory', '')
+    norm_file = os.path.normpath(os.path.join(directory, file_path))
+    key = (os.path.normpath(directory) if directory else '', norm_file, entry.get('command', ''), tuple(entry.get('arguments', [])))
+    if key in seen:
+        continue
+    seen.add(key)
+    filtered.append(entry)
 
 # Write the result to the same file
 with open(compile_commands_path, 'w') as f:
-    json.dump(data, f, indent=2)
+    json.dump(filtered, f, indent=2)

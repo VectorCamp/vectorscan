@@ -40,8 +40,11 @@ endif()
 
 add_definitions(-DGTEST_HAS_PTHREAD=0 -DSRCDIR=${PROJECT_SOURCE_DIR})
 
+add_library(vectorscan_gtest OBJECT ${gtest_SOURCES})
+set_target_properties(vectorscan_gtest PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+
 set(unit_hyperscan_SOURCES
-    ${gtest_SOURCES}
+    $<TARGET_OBJECTS:vectorscan_gtest>
     hyperscan/allocators.cpp
     hyperscan/arg_checks.cpp
     hyperscan/bad_patterns.cpp
@@ -71,7 +74,7 @@ target_link_libraries(unit-hyperscan hs expressionutil)
 if (NOT FAT_RUNTIME AND BUILD_STATIC_LIBS)
 set(BUILD_UNIT_INTERNAL TRUE)
 set(unit_internal_SOURCES
-    ${gtest_SOURCES}
+    $<TARGET_OBJECTS:vectorscan_gtest>
     internal/bitfield.cpp
     internal/bitutils.cpp
     internal/charreach.cpp
@@ -149,7 +152,7 @@ endif (NOT FAT_RUNTIME AND BUILD_STATIC_LIBS)
 if (BUILD_CHIMERA)
     # enable Chimera unit tests
     set(unit_chimera_SOURCES
-        ${gtest_SOURCES}
+        $<TARGET_OBJECTS:vectorscan_gtest>
         chimera/allocators.cpp
         chimera/arg_checks.cpp
         chimera/bad_patterns.cpp

@@ -47,8 +47,8 @@ hs_error_t HS_CDECL hs_valid_platform(void) {
 	// Now that we have SIMDe fallback we can always return success.
     return HS_SUCCESS;
 #else
-	DEBUG_PRINTF("checking SSE42 support\n");
-	return check_sse42()? HS_SUCCESS: HS_ARCH_ERROR;
+	DEBUG_PRINTF("checking SSE42 and POPCNT support\n");
+	return (check_sse42() && check_popcnt()) ? HS_SUCCESS : HS_ARCH_ERROR;
 #endif
 #elif (defined(ARCH_ARM32) || defined(ARCH_AARCH64))
     // cppcheck-suppress knownConditionTrueFalse

@@ -34,6 +34,10 @@
 
 #include <cstdlib>
 #include <cstring>
+#if defined(__MINGW32__) || defined(__MINGW64__) || \
+    (!defined(HAVE_POSIX_MEMALIGN) && !defined(HAVE_MEMALIGN) && defined(HAVE__ALIGNED_MALLOC))
+#include <malloc.h>
+#endif
 
 namespace ue2 {
 
@@ -48,11 +52,6 @@ namespace ue2 {
 
 /* get us a posix_memalign from somewhere */
 #if defined(__MINGW32__) || defined(__MINGW64__)
-  #include <stdlib.h>
-  #include <intrin.h>
-  #include <malloc.h>
-  #include <windows.h>
-
   #define posix_memalign(A, B, C) ((*A = (void *)__mingw_aligned_malloc(C, B)) == nullptr)
 
 #elif !defined(HAVE_POSIX_MEMALIGN)
@@ -60,7 +59,6 @@ namespace ue2 {
     #define posix_memalign(A, B, C) ((*A = (void *)memalign(B, C)) == nullptr)
 # elif defined(HAVE__ALIGNED_MALLOC)
     /* on Windows */
-    #include <malloc.h>
     #define posix_memalign(A, B, C) ((*A = (void *)_aligned_malloc(C, B)) == nullptr)
 # else
     #error no posix_memalign or memalign aligned malloc

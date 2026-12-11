@@ -456,6 +456,7 @@ hwlm_error_t fdr_exec_teddy_512_templ(const struct FDR *fdr,
 
 #ifdef ARCH_64_BIT
 
+static really_inline
 hwlm_error_t confirm_teddy_64_256(m256 var, u8 bucket, u8 offset,
                                   CautionReason reason, const u8 *ptr,
                                   const struct FDR_Runtime_Args *a,
@@ -480,6 +481,7 @@ hwlm_error_t confirm_teddy_64_256(m256 var, u8 bucket, u8 offset,
 
 #else
 
+static really_inline
 hwlm_error_t confirm_teddy_32_256(m256 var, u8 bucket, u8 offset,
                                   CautionReason reason, const u8 *ptr,
                                   const struct FDR_Runtime_Args *a,

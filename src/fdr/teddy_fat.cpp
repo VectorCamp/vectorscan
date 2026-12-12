@@ -108,6 +108,7 @@ const u8 ALIGN_CL_DIRECTIVE p_mask_interleave[64] = {
 };
 
 #ifdef ARCH_64_BIT
+static really_inline
 hwlm_error_t confirm_fat_teddy_64_512(m512 var, u8 bucket, u8 offset,
                                   CautionReason reason, const u8 *ptr,
                                   const struct FDR_Runtime_Args *a,
@@ -142,6 +143,7 @@ hwlm_error_t confirm_fat_teddy_64_512(m512 var, u8 bucket, u8 offset,
 #define confirm_fat_teddy_512_f confirm_fat_teddy_64_512
 #else // 32-64
 
+static really_inline
 hwlm_error_t confirm_fat_teddy_32_512(m512 var, u8 bucket, u8 offset,
                                   CautionReason reason, const u8 *ptr,
                                   const struct FDR_Runtime_Args *a,
@@ -322,6 +324,7 @@ hwlm_error_t fdr_exec_fat_teddy_512vbmi_templ(const struct FDR *fdr,
 
 #ifdef ARCH_64_BIT
 extern "C" {
+static really_inline
 hwlm_error_t confirm_fat_teddy_64_256(m256 var, u8 bucket, u8 offset,
                                       CautionReason reason, const u8 *ptr,
                                       const struct FDR_Runtime_Args *a,
@@ -348,6 +351,7 @@ hwlm_error_t confirm_fat_teddy_64_256(m256 var, u8 bucket, u8 offset,
 
 #else
 extern "C" {
+static really_inline
 hwlm_error_t confirm_fat_teddy_32_256(m256 var, u8 bucket, u8 offset,
                                       CautionReason reason, const u8 *ptr,
                                       const struct FDR_Runtime_Args *a,

@@ -676,10 +676,16 @@ exit:
         ensureStreamNeatAndTidy(t, state, scratch, length, offset);
     }
 
-    if (!told_to_stop_matching(scratch)
+    if (!can_stop_matching(scratch)
         && can_never_match(t, state, scratch, length, offset)) {
+        if (t->ckeyCount) {
+            if (roseFlushActiveCombinations(t, scratch)
+                == HWLM_TERMINATE_MATCHING) {
+                return;
+            }
+        }
         DEBUG_PRINTF("PATTERN SET IS EXHAUSTED\n");
-        scratch->core_info.status = STATUS_EXHAUSTED;
+        scratch->core_info.status |= STATUS_EXHAUSTED;
         return;
     }
 

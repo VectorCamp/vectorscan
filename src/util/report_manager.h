@@ -90,6 +90,10 @@ public:
     /** \brief Total number of combination keys. */
     u32 numCkeys() const;
 
+    /** \brief True if any logical combination can match when no sub-expression
+     * matches. */
+    bool hasPurelyNegativeComb() const;
+
     /** \brief True if the pattern set can exhaust (i.e. all patterns are
      * highlander). */
     bool patternSetCanExhaust() const;

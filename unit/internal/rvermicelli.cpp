@@ -311,6 +311,29 @@ TEST(RDoubleVermicelli, Exec5) {
 #include "nfa/vermicellicompile.h"
 using namespace ue2;
 
+TEST(RDoubleVermicelli, ExecNul) {
+    // NUL in the pair: vector lanes past the end of the buffer must not count as
+    // matches or hide a real one
+    const char pairs[][2] = {{'\0', '\0'}, {'a', '\0'}, {'\0', 'a'}};
+    u8 raw[161];
+    u8 *buf = raw + 1;
+
+    for (const auto &p : pairs) {
+        for (size_t len = 2; len <= 160; len++) {
+            memset(raw, 'b', sizeof(raw));
+            const u8 *rv = rvermicelliDoubleExec(p[0], p[1], 0, buf, buf + len);
+            ASSERT_EQ(raw, rv) << "len=" << len;
+
+            for (size_t pos = 0; pos + 2 <= len; pos++) {
+                memcpy(buf + pos, p, 2);
+                rv = rvermicelliDoubleExec(p[0], p[1], 0, buf, buf + len);
+                ASSERT_EQ(buf + pos + 1, rv) << "len=" << len << " pos=" << pos;
+                memset(buf + pos, 'b', 2);
+            }
+        }
+    }
+}
+
 TEST(RVermicelli16, ExecNoMatch1) {
     char t1[] = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 

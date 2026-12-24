@@ -649,4 +649,32 @@ TEST(ReverseTruffleWide, ExecMatch5) {
         ASSERT_EQ((const u8 *)t1 + i, rv);
     }
 }
+
+TEST(ReverseTruffleWide, ExecNulVaryingLengths) {
+    SKIP_IF_NO_WIDE_AVAILABLE()
+    // NUL in the class, but not in the buffer: vector lanes past the end of the
+    // buffer must not count as matches or hide a real one
+    m256 mask;
+
+    CharReach chars;
+    chars.set(0x00);
+    chars.set('q');
+
+    truffleBuildMasksWide(chars, (u8 *)&mask);
+
+    u8 raw[301];
+    u8 *buf = raw + 1;
+    for (size_t len = 1; len <= 300; len++) {
+        memset(raw, '.', sizeof(raw));
+        const u8 *rv = rtruffleExecWide(mask, buf, buf + len);
+        ASSERT_EQ(raw, rv) << "len=" << len;
+
+        for (size_t pos = 0; pos < len; pos++) {
+            buf[pos] = 'q';
+            rv = rtruffleExecWide(mask, buf, buf + len);
+            ASSERT_EQ(buf + pos, rv) << "len=" << len << " pos=" << pos;
+            buf[pos] = '.';
+        }
+    }
+}
 #endif

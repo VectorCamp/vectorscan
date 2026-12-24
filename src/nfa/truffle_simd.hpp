@@ -85,7 +85,8 @@ const u8 *rtruffleExecSVE(m256 shuf_mask_32,
 template <bool is_wide, bool is_vector_128b>
 static really_inline
 const u8 *scanBlock(svuint8_t shuf_mask_lo_highclear, svuint8_t shuf_mask_lo_highset,
-                    svuint8_t chars, const u8 *buf, const size_t vector_size_int_8, bool forward)
+                    svuint8_t chars, const u8 *buf, const size_t vector_size_int_8, bool forward,
+                    svbool_t lanes = svptrue_b8())
 {
     svuint8_t result_mask;
     if(is_wide) {
@@ -102,6 +103,8 @@ const u8 *scanBlock(svuint8_t shuf_mask_lo_highclear, svuint8_t shuf_mask_lo_hig
     } else {
         result_mask = blockSingleMask(shuf_mask_lo_highclear, shuf_mask_lo_highset, chars);
     }
+    // a zero in an inactive lane is not a character of the buffer
+    result_mask = svsel(lanes, result_mask, svdup_u8(0));
     uint64_t index;
     if (forward) {
         index = first_non_zero(vector_size_int_8, result_mask); //NOLINT (clang-analyzer-core.CallAndMessage)
@@ -246,13 +249,14 @@ const u8 *rtruffleExecSVE(m256 shuf_mask_32, const u8 *buf, const u8 *buf_end){
 
     if (work_buffer != buf) {
         svuint8_t chars;
+        svbool_t remaining_lanes = svptrue_b8();
         if (buf_end - buf < vect_size_int8) {
-            const svbool_t remaining_lanes = svwhilelt_b8(0ll, buf_end - buf);
+            remaining_lanes = svwhilelt_b8(0ll, buf_end - buf);
             chars = svld1(remaining_lanes, buf);
         } else {
             chars = svld1(svptrue_b8(), buf);
         }
-        ret_val = scanBlock<is_wide, is_vector_128b>(wide_shuf_mask_lo_highclear, wide_shuf_mask_lo_highset, chars, buf, vect_size_int8, false);
+        ret_val = scanBlock<is_wide, is_vector_128b>(wide_shuf_mask_lo_highclear, wide_shuf_mask_lo_highset, chars, buf, vect_size_int8, false, remaining_lanes);
         DEBUG_PRINTF("ret_val %p \n", ret_val);
         if (ret_val && ret_val < buf_end) return ret_val;
     }

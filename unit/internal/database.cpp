@@ -61,7 +61,49 @@ TEST(DB, flagsToPlatform) {
 #endif
 
     platform_t pp = target_to_platform(target_t(p));
-    ASSERT_EQ(pp, hs_current_platform);
+    // the vector length is not a flag, see vectorLength below
+    ASSERT_EQ(pp & ((1ULL << HS_PLATFORM_SVE_VL_SHIFT) - 1), hs_current_platform);
+}
+
+// A database made for longer SVE vectors than the host has can use engines that
+// do not work here, so it must be rejected.
+TEST(DB, vectorLength) {
+    hs_database_t *db = nullptr;
+    hs_compile_error_t *compile_err = nullptr;
+    ASSERT_EQ(HS_SUCCESS, hs_compile("foo.*bar", 0, HS_MODE_BLOCK, nullptr, &db,
+                                     &compile_err));
+
+    char *bytes = nullptr;
+    size_t length = 0;
+    ASSERT_EQ(HS_SUCCESS, hs_serialize_database(db, &bytes, &length));
+    hs_free_database(db);
+
+    // The platform word follows the magic, version and length words.
+    char *platform = bytes + 3 * sizeof(u32);
+    u64a p;
+    memcpy(&p, platform, sizeof(p));
+
+#ifdef HAVE_SVE
+    const u64a host_vl = svcntb() / 16;
+#else
+    const u64a host_vl = 0;
+#endif
+    EXPECT_EQ(host_vl, p >> HS_PLATFORM_SVE_VL_SHIFT);
+
+    for (u64a vl = 0; vl <= 32; vl++) {
+        u64a q = (p & ((1ULL << HS_PLATFORM_SVE_VL_SHIFT) - 1)) |
+                 (vl << HS_PLATFORM_SVE_VL_SHIFT);
+        memcpy(platform, &q, sizeof(q));
+
+        hs_error_t err = hs_deserialize_database(bytes, length, &db);
+        EXPECT_EQ(vl > host_vl ? HS_DB_PLATFORM_ERROR : HS_SUCCESS, err)
+            << "vl=" << vl;
+        if (err == HS_SUCCESS) {
+            hs_free_database(db);
+        }
+    }
+
+    free(bytes);
 }
 
 TEST(CRC, alignments) {

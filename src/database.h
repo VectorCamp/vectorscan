@@ -58,6 +58,9 @@ extern "C"
 #define HS_PLATFORM_NOAVX512        (8<<13)
 #define HS_PLATFORM_NOAVX512VBMI    (0x10<<13)
 
+// SVE vector length the pattern compiler assumed, in units of 128 bits
+#define HS_PLATFORM_SVE_VL_SHIFT    32
+
 /** \brief Platform features bitmask. */
 typedef u64a platform_t;
 

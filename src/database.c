@@ -112,7 +112,18 @@ hs_error_t HS_CDECL hs_serialize_database(const hs_database_t *db, char **bytes,
 // check that the database header's platform is compatible with the current
 // runtime platform.
 static
-hs_error_t db_check_platform(const u64a p) {
+hs_error_t db_check_platform(u64a p) {
+    const u64a vl = p >> HS_PLATFORM_SVE_VL_SHIFT;
+    p &= (1ULL << HS_PLATFORM_SVE_VL_SHIFT) - 1;
+#ifdef HAVE_SVE
+    if (vl > svcntb() / 16) {
+        return HS_DB_PLATFORM_ERROR; // tables and engines chosen for longer vectors
+    }
+#else
+    if (vl) {
+        return HS_DB_PLATFORM_ERROR;
+    }
+#endif
     if (p != hs_current_platform
         && p != (hs_current_platform | hs_current_platform_no_avx2)
         && p != (hs_current_platform | hs_current_platform_no_avx512)

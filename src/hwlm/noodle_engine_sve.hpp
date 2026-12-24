@@ -140,8 +140,13 @@ hwlm_error_t doubleCheckMatched(const struct noodTable *n, const u8 *buf,
         // d - 1 won't underflow as the first position in buf has been dealt
         // with meaning that d > buf
         assert(d > buf);
+        // A caseless mask also clears the case bit of non-alphabetic characters
+        // (see getCharMaskDouble), so those matches have to be confirmed.
+        bool needsConfirm = n->msk_len != 2 ||
+                            (n->nocase && !(ourisalpha(n->key0) &&
+                                            ourisalpha(n->key1)));
         hwlm_error_t rv = checkMatched(n, buf, len, cbi, d - 1, matched,
-                                       n->msk_len != 2);
+                                       needsConfirm);
         RETURN_IF_TERMINATED(rv);
     }
     return HWLM_SUCCESS;

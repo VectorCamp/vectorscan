@@ -3850,7 +3850,9 @@ bytecode_ptr<RoseEngine> RoseBuildImpl::buildFinalEngine(u32 minWidth) {
     proto.eodmatcherMinWidth = findMinWidth(*this, ROSE_EOD_ANCHORED);
     proto.amatcherMaxBiAnchoredWidth = findMaxBAWidth(*this, ROSE_ANCHORED);
     proto.fmatcherMaxBiAnchoredWidth = findMaxBAWidth(*this, ROSE_FLOATING);
-    proto.minWidth = hasBoundaryReports(boundary) ? 0 : minWidth;
+    proto.minWidth = (hasBoundaryReports(boundary) || rm.hasPurelyNegativeComb())
+                         ? 0
+                         : minWidth;
     proto.minWidthExcludingBoundaries = minWidth;
     proto.floatingMinLiteralMatchOffset = floatingMinLiteralMatchOffset;
 

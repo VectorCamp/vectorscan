@@ -172,6 +172,38 @@ void ParsedLogical::logicalKeyRenumber() {
     }
 }
 
+bool ParsedLogical::hasPurelyNegative() const {
+    if (combInfoMap.empty()) {
+        return false;
+    }
+    const u32 lkeyCount = (u32)toLogicalKeyMap.size();
+    vector<u8> val(lkeyCount + logicalTree.size(), 0);
+    for (const auto &ci : combInfoMap) {
+        assert(ci.start >= lkeyCount);
+        assert(ci.start <= ci.result);
+        assert(ci.result < lkeyCount + logicalTree.size());
+        for (u32 i = ci.start; i <= ci.result; i++) {
+            const LogicalOp &op = logicalTree[i - lkeyCount];
+            assert(i == op.id);
+            switch ((enum LogicalOpType)op.op) {
+            case LOGICAL_OP_NOT:
+                val[op.id] = !val[op.ro];
+                break;
+            case LOGICAL_OP_AND:
+                val[op.id] = val[op.lo] & val[op.ro];
+                break;
+            case LOGICAL_OP_OR:
+                val[op.id] = val[op.lo] | val[op.ro];
+                break;
+            }
+        }
+        if (val[ci.result]) {
+            return true;
+        }
+    }
+    return false;
+}
+
 struct LogicalOperator {
     LogicalOperator(u32 op_in, u32 paren_in)
         : op(op_in), paren(paren_in) {}

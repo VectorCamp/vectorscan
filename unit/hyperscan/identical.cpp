@@ -206,6 +206,10 @@ static const PatternInfo accelStreamSplitPatterns[] = {
     { "[a-c]{1,3}[ac][ab]*", 0,
       "f1fzxq.qedb31dxa0d .2xc0 .3yy3_f01yxa01a3c ya1e. az.qdaa", 0 },
     { "[ac]{1,3}[cd]+", 0, "f2z0c_xxzd23cabe_bdczd0xqeb0fcc", 0 },
+    // \Z needs the state before the final newline: the accelerator must leave the
+    // last byte of the chunk to the engine.
+    { "[^ab]+\\Z", HS_FLAG_DOTALL,
+      "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n", 0 },
 };
 
 TEST(DoubleShuftiStreaming, SplitInvariant) {

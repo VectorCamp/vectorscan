@@ -440,6 +440,33 @@ TEST(RDoubleVermicelliExtra, SmallRangeSweep) {
     }
 }
 
+TEST(RDoubleVermicelliExtra, NulVaryingLengths) {
+    // The pair contains NUL, but the buffer ends in 'a' and starts with 'b':
+    // padding must not complete a pair at either end or hide a real one
+    for (size_t len = 2; len <= 150; len++) {
+        SCOPED_TRACE(len);
+        for (size_t offset = 1; offset <= 64; offset += 9) {
+            SCOPED_TRACE(offset);
+            std::vector<u8> raw(offset + len + 64, 0);
+            u8 *buf = raw.data() + offset;
+            memset(buf, '.', len);
+            buf[0] = 'b';
+            buf[len - 1] = 'a';
+            ASSERT_EQ(buf - 1, rvermicelliDoubleExec('a', 0, 0, buf, buf + len));
+            ASSERT_EQ(buf - 1, rvermicelliDoubleExec(0, 'b', 0, buf, buf + len));
+
+            for (size_t pos = 1; pos + 2 < len; pos++) {
+                buf[pos] = 'a';
+                buf[pos + 1] = 0;
+                ASSERT_EQ(buf + pos + 1,
+                          rvermicelliDoubleExec('a', 0, 0, buf, buf + len));
+                buf[pos] = '.';
+                buf[pos + 1] = '.';
+            }
+        }
+    }
+}
+
 TEST(RDoubleVermicelliExtra, MultipleMatchesReverse) {
     // Multiple double matches, reverse should find the last one
     //                0123456789

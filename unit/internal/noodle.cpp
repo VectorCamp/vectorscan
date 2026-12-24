@@ -579,6 +579,44 @@ TEST(Noodle, noodNulByteCutoverDouble) {
     ctxt.clear();
 }
 
+// Test: a caseless ' ' is also a \0 in the SVE2 mask, so it needs the same care
+// at the end of the buffer as a NUL byte
+TEST(Noodle, noodNoCaseSpaceCutoverDouble) {
+    const size_t max_data_len = 256;
+    u8 data[max_data_len + 17];
+
+    for (u32 align = 0; align < 16; align++) {
+        for (u32 len = 4; len < max_data_len; len++) {
+            u8 *base = data + align;
+
+            // The space is the first byte after the buffer: no match
+            memset(data, 'z', sizeof(data));
+            base[len - 1] = 'a';
+            base[len] = ' ';
+            ctxt.clear();
+            noodleMatch(base, len, "a ", 2, 1, hlmSimpleCallback);
+            EXPECT_EQ(0U, ctxt.size()) << "align=" << align << " len=" << len;
+
+            // One byte more, and it is a match
+            ctxt.clear();
+            noodleMatch(base, len + 1, "a ", 2, 1, hlmSimpleCallback);
+            EXPECT_EQ(1U, ctxt.size()) << "align=" << align << " len=" << len;
+            if (ctxt.size() == 1) {
+                EXPECT_EQ(len, ctxt[0].to)
+                    << "align=" << align << " len=" << len;
+            }
+
+            // Longer literal, with only its last byte outside the buffer
+            memset(data, 'z', sizeof(data));
+            memcpy(base + len - 3, "a bc", 4);
+            ctxt.clear();
+            noodleMatch(base, len, "a bc", 4, 1, hlmSimpleCallback);
+            EXPECT_EQ(0U, ctxt.size()) << "align=" << align << " len=" << len;
+        }
+    }
+    ctxt.clear();
+}
+
 // Test: streaming mode with double match spanning history and current buffer
 TEST(Noodle, noodStreamingDouble) {
     u32 id = 1000;

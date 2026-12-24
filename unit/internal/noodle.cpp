@@ -432,6 +432,42 @@ TEST(Noodle, noodNonAlphaNoCase) {
     ctxt.clear();
 }
 
+// Test: bytes that differ from a non-alphabetic character only in the case bit
+// are not matches with the noCase flag
+TEST(Noodle, noodNonAlphaNoCaseDouble) {
+    const size_t data_len = 128;
+    u8 data[data_len];
+    const struct {
+        const char *lit;
+        const char *match;
+        const char *no_match;
+    } cases[] = {
+        {"a1", "A1", "a\x11"},
+        {"1a", "1A", "\x11" "a"},
+        {"#!", "#!", "\x03\x01"},
+        {"a{", "A{", "a["},
+    };
+
+    for (const auto &c : cases) {
+        for (size_t i = 0; i < data_len - 1; i++) {
+            memset(data, 'x', data_len);
+            memcpy(data + i, c.no_match, 2);
+            ctxt.clear();
+            noodleMatch(data, data_len, c.lit, 2, 1, hlmSimpleCallback);
+            EXPECT_EQ(0U, ctxt.size()) << "lit=" << c.lit << " i=" << i;
+
+            memcpy(data + i, c.match, 2);
+            ctxt.clear();
+            noodleMatch(data, data_len, c.lit, 2, 1, hlmSimpleCallback);
+            EXPECT_EQ(1U, ctxt.size()) << "lit=" << c.lit << " i=" << i;
+            if (ctxt.size() == 1) {
+                EXPECT_EQ(i + 1, ctxt[0].to) << "lit=" << c.lit << " i=" << i;
+            }
+        }
+    }
+    ctxt.clear();
+}
+
 // Test: case-insensitive double matching
 TEST(Noodle, noodDoubleCaseInsensitive) {
     const size_t data_len = 128;

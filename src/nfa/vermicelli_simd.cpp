@@ -409,15 +409,19 @@ const u8 *rvermicelliDoubleExecReal(char c1, char c2, SuperVector<S> const casem
     // finish off head
 
     if (d != buf) {
+        // The block before d. If it starts before buf, pad it with zeros in front
+        // of the data: behind the data they would form a pair with the last byte
+        // if c2 is NUL. A pair needs two bytes of the buffer, so rv > buf.
+        const u8 *base = d - S;
         SuperVector<S> data = SuperVector<S>::Zeroes();
         if (d - buf < S) {
-          memcpy(&data.u, buf, d - buf);
+          memcpy(&data.u.u8[buf - base], buf, d - buf);
         } else {
-          data = SuperVector<S>::loadu(buf);
+          data = SuperVector<S>::loadu(base);
         }
-        rv = rvermicelliDoubleBlock<S, false>(data, chars1, chars2, casemask, c1, c2, casechar, buf, d - buf);
+        rv = rvermicelliDoubleBlock<S, false>(data, chars1, chars2, casemask, c1, c2, casechar, base, S);
         DEBUG_PRINTF("rv %p \n", rv);
-        if (rv && rv < buf_end) return rv;
+        if (rv && rv > buf) return rv;
     }
 
     return buf - 1;

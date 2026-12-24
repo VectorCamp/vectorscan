@@ -191,6 +191,11 @@ const u8 *rdvermSearchOnce(svuint16_t chars, const u8 *buf, const u8 *buf_end) {
     svbool_t matched, matched_rot;
     svbool_t any = doubleMatched(chars, buf, buf + 1, pg, pg_rot,
                                  &matched, &matched_rot);
+    // A pair counts only if both of its bytes were loaded: the zero of an
+    // inactive lane would match a \0 in chars.
+    matched = svand_z(svptrue_b8(), matched, svwhilelt_b8_s64(0, buf_end - buf));
+    matched_rot = svand_z(svptrue_b8(), matched_rot, svwhilelt_b8_s64(0, buf_end - buf - 1));
+    any = svorr_z(svptrue_b8(), matched, matched_rot);
     return rdvermSearchCheckMatched(buf, matched, matched_rot, any);
 }
 

@@ -382,14 +382,18 @@ const u8 *rtruffleExecReal(m128 shuf_mask_lo_highclear, m128 shuf_mask_lo_highse
 
     if (d != buf) {
         SuperVector<S> chars = SuperVector<S>::Zeroes();
+        const u8 *base = buf;
         if (buf_end - buf < S) {
-          memcpy(&chars.u, buf, buf_end - buf);
+          // Pad with zeros in front of the data: if NUL is in the class, a match
+          // in padding behind the data would hide the real ones.
+          base = buf_end - S;
+          memcpy(&chars.u.u8[buf - base], buf, buf_end - buf);
         } else {
           chars = SuperVector<S>::loadu(buf);
         }
-        rv = revBlock(wide_shuf_mask_lo_highclear, wide_shuf_mask_lo_highset, chars, buf);
+        rv = revBlock(wide_shuf_mask_lo_highclear, wide_shuf_mask_lo_highset, chars, base);
         DEBUG_PRINTF("rv %p \n", rv);
-        if (rv && rv < buf_end) return rv;
+        if (rv && rv >= buf && rv < buf_end) return rv;
     }
 
     return buf - 1;

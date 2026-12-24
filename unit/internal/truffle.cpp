@@ -947,15 +947,9 @@ TEST(ReverseTruffle, ExecNulVaryingLengths) {
     chars.set('q');
     truffleBuildMasks(chars, reinterpret_cast<u8 *>(&lo), reinterpret_cast<u8 *>(&hi));
 
-#ifdef HAVE_SVE
-    const size_t min_len = 1;
-#else
-    const size_t min_len = 16; // shorter buffers are padded with zeros
-#endif
-
     u8 raw[301];
     u8 *buf = raw + 1;
-    for (size_t len = min_len; len <= 300; len++) {
+    for (size_t len = 1; len <= 300; len++) {
         memset(raw, '.', sizeof(raw));
         const u8 *rv = rtruffleExec(lo, hi, buf, buf + len);
         ASSERT_EQ(raw, rv) << "len=" << len;

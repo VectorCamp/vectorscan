@@ -505,3 +505,33 @@ TEST(bug339, delayed_fragment_assert) {
 
     hs_free_database(db);
 }
+
+TEST(ReverseTruffle, FalseMatchWithNulInEscapes) {
+    // The 'c' ends the repeat, so there is no match. The engine looks for it with
+    // a reverse truffle scan over the gap, and NUL is also in that class.
+#define GAP "[^\\x00\\x11\\x22\\x35\\x44\\x58c\\x79\\x8a\\x9b\\xac\\xbd]{1,1000}"
+    hs_database_t *db = buildDB("(foobar" GAP "hatstand|teakettle" GAP "badgerbrush)",
+                                HS_FLAG_DOTALL, 0, HS_MODE_NOSTREAM);
+#undef GAP
+    ASSERT_NE(nullptr, db);
+
+    hs_scratch_t *scratch = nullptr;
+    hs_error_t err = hs_alloc_scratch(db, &scratch);
+    ASSERT_EQ(HS_SUCCESS, err);
+
+    const string bad = "foobar........c..hatstand..";
+    CallBackContext c;
+    err = hs_scan(db, bad.c_str(), bad.size(), 0, scratch, record_cb, reinterpret_cast<void *>(&c));
+    ASSERT_EQ(HS_SUCCESS, err);
+    ASSERT_EQ(0U, c.matches.size());
+
+    const string good = "foobar...........hatstand..";
+    err = hs_scan(db, good.c_str(), good.size(), 0, scratch, record_cb, reinterpret_cast<void *>(&c));
+    ASSERT_EQ(HS_SUCCESS, err);
+    ASSERT_EQ(1U, c.matches.size());
+    ASSERT_EQ(MatchRecord(25, 0), c.matches[0]);
+
+    err = hs_free_scratch(scratch);
+    ASSERT_EQ(HS_SUCCESS, err);
+    hs_free_database(db);
+}

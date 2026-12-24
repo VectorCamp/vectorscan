@@ -35,6 +35,7 @@ extern "C"
 #endif
 
 #include "callback.h"
+#include "nfa_api.h"
 #include "ue2common.h"
 
 struct mq;

@@ -938,6 +938,31 @@ TEST(ReverseTruffle, ExecNulReverse) {
     ASSERT_EQ(buf + 50, rv); // should find the last NUL
 }
 
+TEST(ReverseTruffle, ExecNulVaryingLengths) {
+    // NUL in the class, but not in the buffer: vector lanes past the end of the
+    // buffer must not count as matches or hide a real one
+    m128 lo, hi;
+    CharReach chars;
+    chars.set(0x00);
+    chars.set('q');
+    truffleBuildMasks(chars, reinterpret_cast<u8 *>(&lo), reinterpret_cast<u8 *>(&hi));
+
+    u8 raw[301];
+    u8 *buf = raw + 1;
+    for (size_t len = 1; len <= 300; len++) {
+        memset(raw, '.', sizeof(raw));
+        const u8 *rv = rtruffleExec(lo, hi, buf, buf + len);
+        ASSERT_EQ(raw, rv) << "len=" << len;
+
+        for (size_t pos = 0; pos < len; pos++) {
+            buf[pos] = 'q';
+            rv = rtruffleExec(lo, hi, buf, buf + len);
+            ASSERT_EQ(buf + pos, rv) << "len=" << len << " pos=" << pos;
+            buf[pos] = '.';
+        }
+    }
+}
+
 TEST(ReverseTruffle, ExecMatchAtBufferStart) {
     // Match only at the very first byte
     m128 lo, hi;

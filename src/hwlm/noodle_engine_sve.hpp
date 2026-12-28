@@ -177,7 +177,8 @@ hwlm_error_t scanDoubleOnce(const struct noodTable *n, const u8 *buf,
 
     // we reuse u8 predicates for u16 lanes. This means that we will check against one
     // extra \0 character at the end of the vector.
-    if (unlikely(n->key1 == '\0')) {
+    // (a caseless ' ' is a \0 in the mask too, see getCharMaskDouble)
+    if (unlikely((n->key1 & CASE_CLEAR) == 0)) {
         if (size % 2) {
             // if odd, vec has an odd number of lanes and has the spurious \0
             svbool_t lane_to_disable = svrev_b8(svpfirst(svrev_b8(pg), svpfalse()));

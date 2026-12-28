@@ -160,12 +160,11 @@ const u8 *run_accel(const union AccelAux *accel, const u8 *c, const u8 *c_end) {
             return c;
         }
 
-        /* Shufti double handles its own ending boundary checks internally
-         * to correctly identify matches at the last byte. */
+        /* need to stop one early to get an accurate end state */
         rv = shuftiDoubleExec(accel->dshufti.lo1,
                               accel->dshufti.hi1,
                               accel->dshufti.lo2,
-                              accel->dshufti.hi2, c, c_end);
+                              accel->dshufti.hi2, c, c_end - 1);
         break;
 
     case ACCEL_RED_TAPE:

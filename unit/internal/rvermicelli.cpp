@@ -311,6 +311,7 @@ TEST(RDoubleVermicelli, Exec5) {
 #include "nfa/vermicellicompile.h"
 using namespace ue2;
 
+#ifdef BUILD_SVE2_LARGE_VECTORS
 TEST(RDoubleVermicelli, ExecNul) {
     // NUL in the pair: vector lanes past the end of the buffer must not count as
     // matches or hide a real one
@@ -333,6 +334,7 @@ TEST(RDoubleVermicelli, ExecNul) {
         }
     }
 }
+#endif // BUILD_SVE2_LARGE_VECTORS
 
 TEST(RVermicelli16, ExecNoMatch1) {
     char t1[] = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";

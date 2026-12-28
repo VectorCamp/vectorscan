@@ -36,6 +36,9 @@
 /* Define if building SVE2+BITPERM for AARCH64. */
 #cmakedefine BUILD_SVE2_BITPERM
 
+/* Define if building for SVE2 with vectors longer than 128 bits. */
+#cmakedefine BUILD_SVE2_LARGE_VECTORS
+
 /* internal build, switch on dump support. */
 #cmakedefine DUMP_SUPPORT
 

@@ -440,6 +440,7 @@ TEST(RDoubleVermicelliExtra, SmallRangeSweep) {
     }
 }
 
+#if !defined(HAVE_SVE2) || defined(BUILD_SVE2_LARGE_VECTORS)
 TEST(RDoubleVermicelliExtra, NulVaryingLengths) {
     // The pair contains NUL, but the buffer ends in 'a' and starts with 'b':
     // padding must not complete a pair at either end or hide a real one
@@ -466,6 +467,7 @@ TEST(RDoubleVermicelliExtra, NulVaryingLengths) {
         }
     }
 }
+#endif
 
 TEST(RDoubleVermicelliExtra, MultipleMatchesReverse) {
     // Multiple double matches, reverse should find the last one

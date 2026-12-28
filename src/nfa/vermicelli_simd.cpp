@@ -123,9 +123,12 @@ static const u8 *vermicelliExecReal(SuperVector<S> const chars, SuperVector<S> c
     DEBUG_PRINTF("d %p e %p \n", d, buf_end);
     // finish off tail
 
+    // vermicelliExec() only gets here with at least S bytes, so rescan the
+    // last S bytes instead of reading past buf_end. The bytes before d had
+    // no match, so the first match found is still the first in the buffer.
     if (d != buf_end) {
-        SuperVector<S> data = SuperVector<S>::loadu_maskz(d, buf_end - d);
-        rv = vermicelliBlock(data, chars, casemask, d, buf_end - d);
+        SuperVector<S> data = SuperVector<S>::loadu(buf_end - S);
+        rv = vermicelliBlock(data, chars, casemask, buf_end - S, S);
         DEBUG_PRINTF("rv %p \n", rv);
         if (rv && rv < buf_end) return rv;
     }

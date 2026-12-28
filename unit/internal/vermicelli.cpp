@@ -32,6 +32,8 @@
 #include "gtest/gtest.h"
 #include "nfa/vermicelli.hpp"
 
+#include <vector>
+
 TEST(Vermicelli, ExecNoMatch1) {
     char t1[] = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
@@ -256,6 +258,36 @@ TEST(Vermicelli, noodEarlyExit) {
         EXPECT_EQ(lowerAlpha + i, vermicelliExec(byte, 0, lowerAlpha, la_end));
         byte = toupper(lowerAlpha[i]);
         EXPECT_EQ(lowerAlpha + i, vermicelliExec(byte, 1, lowerAlpha, la_end));
+    }
+}
+
+// Regression test for #451: the tail of vermicelliExecReal() loaded a full
+// vector from the last partial block, reading past buf_end. The tail load is
+// aligned, so it cannot cross into the next page and does not fault; use
+// buffers of the exact size, so that AddressSanitizer reports the over-read.
+TEST(Vermicelli, ExecNoOverreadExactSize) {
+    for (size_t off = 0; off < 16; off++) {
+        for (size_t len = 1; len <= 256; len++) {
+            SCOPED_TRACE(testing::Message() << "off " << off << " len " << len);
+            std::vector<u8> v(off + len, 'b');
+            u8 *buf = v.data() + off;
+            const u8 *buf_end = buf + len;
+            ASSERT_EQ(buf_end, vermicelliExec('a', 0, buf, buf_end));
+            ASSERT_EQ(buf_end, vermicelliExec('A', 1, buf, buf_end));
+
+            // A match near the end, alone and as the first of two.
+            for (size_t i = len > 40 ? len - 40 : 0; i < len; i++) {
+                buf[i] = 'a';
+                ASSERT_EQ(buf + i, vermicelliExec('a', 0, buf, buf_end));
+                ASSERT_EQ(buf + i, vermicelliExec('A', 1, buf, buf_end));
+                if (i + 1 < len) {
+                    buf[len - 1] = 'a';
+                    ASSERT_EQ(buf + i, vermicelliExec('a', 0, buf, buf_end));
+                    buf[len - 1] = 'b';
+                }
+                buf[i] = 'b';
+            }
+        }
     }
 }
 

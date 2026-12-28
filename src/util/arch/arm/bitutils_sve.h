@@ -43,7 +43,10 @@ u64a expand64_impl(u64a x, u64a m) {
 
 static really_inline
 void bdep64x2(u64a *d, const u64a *x, const m128 *m) {
-    svbool_t pg = svptrue_pat_b64(SV_VL2);
-    svst1(pg, (uint64_t *)d, svbdep(svld1_u64(pg, (const uint64_t *)x),
-                                    svld1_u64(pg, (const uint64_t *)m)));
+    // Load and store bytes: u64a (unsigned long long) is not uint64_t (unsigned
+    // long), so accesses through a uint64_t pointer would break strict aliasing.
+    svbool_t pg = svptrue_pat_b8(SV_VL16);
+    svuint64_t v = svreinterpret_u64(svld1_u8(pg, (const uint8_t *)x));
+    svuint64_t k = svreinterpret_u64(svld1_u8(pg, (const uint8_t *)m));
+    svst1_u8(pg, (uint8_t *)d, svreinterpret_u8(svbdep(v, k)));
 }

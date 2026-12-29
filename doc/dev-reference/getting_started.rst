@@ -229,6 +229,9 @@ Arm platform specific options include:
 | BUILD_SVE2_BITPERM     | Enable code for SVE2_BITPERM harwdare feature,     |
 |                        | implies BUILD_SVE2.                                |
 +------------------------+----------------------------------------------------+
+| BUILD_SVE2_LARGE_\     | Add checks that an SVE2 build only needs on CPUs   |
+| VECTORS                | with vectors longer than 128 bits. Default: Off    |
++------------------------+----------------------------------------------------+
 
 For example, to generate a ``Debug`` build: ::
 

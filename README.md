@@ -261,6 +261,7 @@ Common options for Cmake are:
 * `-DBUILD_SVE=[On|Off]` Enable code for SVE, like on AWS Graviton3 CPUs. Not much code is ported just for SVE , but enabling SVE code production, does improve code generation, see [Benchmarks](https://github.com/VectorCamp/vectorscan/wiki/Benchmarks).
 * `-DBUILD_SVE2=[On|Off]` Enable code for SVE2, implies `BUILD_SVE`. Most non-Neon code is written for SVE2
 * `-DBUILD_SVE2_BITPERM=[On|Off]` Enable code for SVE2_BITPERM harwdare feature, implies `BUILD_SVE2`.
+* `-DBUILD_SVE2_LARGE_VECTORS=[On|Off]` Add checks that an SVE2 build only needs on CPUs with vectors longer than 128 bits. Default: Off
 
 ## Other options
 

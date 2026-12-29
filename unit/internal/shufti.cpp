@@ -35,7 +35,7 @@
 #include "nfa/shufti.h"
 #include "nfa/shufticompile.h"
 #include "util/target_info.h"
-#if HAVE_MMAP
+#ifdef HAVE_MMAP
 #include <sys/mman.h>
 #include "util/pagesize.h"
 #endif // HAVE_MMAP

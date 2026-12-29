@@ -466,6 +466,9 @@ platform_t target_to_platform(const target_t &target_info) {
     if (!target_info.has_avx512vbmi()) {
         p |= HS_PLATFORM_NOAVX512VBMI;
     }
+#ifdef HAVE_SVE
+    p |= (platform_t)(svcntb() / 16) << HS_PLATFORM_SVE_VL_SHIFT;
+#endif
     return p;
 }
 

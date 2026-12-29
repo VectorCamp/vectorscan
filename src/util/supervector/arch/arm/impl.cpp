@@ -517,7 +517,7 @@ really_inline SuperVector<16> SuperVector<16>::loadu(void const *ptr)
 template <>
 really_inline SuperVector<16> SuperVector<16>::load(void const *ptr)
 {
-    assert(ISALIGNED_N(ptr, alignof(SuperVector::size)));
+    assert(ISALIGNED_N(ptr, SuperVector::size));
     ptr = vectorscan_assume_aligned(ptr, SuperVector::size);
     return {SuperVector<16>(vld1q_s32(reinterpret_cast<const int32_t *>(ptr)))};
 }

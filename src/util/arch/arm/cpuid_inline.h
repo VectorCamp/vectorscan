@@ -37,6 +37,19 @@
 #if !defined(HWCAP2_SVE2)
 #include <asm/hwcap.h>
 #endif
+#elif defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#if !defined(PF_ARM_SVE_INSTRUCTIONS_AVAILABLE)
+#define PF_ARM_SVE_INSTRUCTIONS_AVAILABLE 46
+#define PF_ARM_SVE2_INSTRUCTIONS_AVAILABLE 47
+#define PF_ARM_SVE_BITPERM_INSTRUCTIONS_AVAILABLE 51
+#endif
 #endif
 
 #include "ue2common.h"
@@ -64,6 +77,19 @@ int check_sve2(void) {
         return 1;
     }
     return 0;
+}
+#elif defined(_WIN32)
+static inline
+int check_sve(void) {
+    return IsProcessorFeaturePresent(PF_ARM_SVE_INSTRUCTIONS_AVAILABLE) != 0;
+}
+
+/* SVE2 fat variant compiles with SVE2_BITPERM_ARCH, so require BITPERM too. */
+static inline
+int check_sve2(void) {
+    return check_sve() &&
+           IsProcessorFeaturePresent(PF_ARM_SVE2_INSTRUCTIONS_AVAILABLE) &&
+           IsProcessorFeaturePresent(PF_ARM_SVE_BITPERM_INSTRUCTIONS_AVAILABLE);
 }
 #else
 static inline

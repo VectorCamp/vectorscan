@@ -514,7 +514,7 @@ really_inline SuperVector<16> SuperVector<16>::loadu(void const *ptr)
 template <>
 really_inline SuperVector<16> SuperVector<16>::load(void const *ptr)
 {
-    assert(ISALIGNED_N(ptr, alignof(SuperVector::size)));
+    assert(ISALIGNED_N(ptr, SuperVector::size));
     ptr = vectorscan_assume_aligned(ptr, SuperVector::size);
     return SuperVector<16>(_mm_load_si128(reinterpret_cast<const m128 *>(ptr)));
 }
@@ -1120,7 +1120,7 @@ really_inline SuperVector<32> SuperVector<32>::loadu(void const *ptr)
 template <>
 really_inline SuperVector<32> SuperVector<32>::load(void const *ptr)
 {
-    assert(ISALIGNED_N(ptr, alignof(SuperVector::size)));
+    assert(ISALIGNED_N(ptr, SuperVector::size));
     ptr = vectorscan_assume_aligned(ptr, SuperVector::size);
     return {SuperVector<32>(_mm256_load_si256(reinterpret_cast<const m256 *>(ptr)))};
 }
@@ -1832,7 +1832,7 @@ really_inline SuperVector<64> SuperVector<64>::loadu(void const *ptr)
 template <>
 really_inline SuperVector<64> SuperVector<64>::load(void const *ptr)
 {
-    assert(ISALIGNED_N(ptr, alignof(SuperVector::size)));
+    assert(ISALIGNED_N(ptr, SuperVector::size));
     ptr = vectorscan_assume_aligned(ptr, SuperVector::size);
     return {SuperVector<64>(_mm512_load_si512(reinterpret_cast<const m512 *>(ptr)))};
 }

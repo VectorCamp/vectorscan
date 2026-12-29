@@ -192,6 +192,34 @@ CLANG64:
 # pacman -S mingw-w64-clang-x86_64-doxygen mingw-w64-clang-x86_64-python-breathe
 ```
 
+### Windows MSVC ABI (clang-cl)
+
+Building for the MSVC ABI is supported with `clang-cl` (plain `cl.exe` is not supported), targeting either x64 or ARM64.
+
+Prerequisites:
+* Visual Studio (or Build Tools for Visual Studio) with the "Desktop development with C++" workload (and the ARM64 build tools component if targeting ARM64), for the Windows SDK and MSVC runtime/headers.
+* LLVM (`clang-cl`; `llvm-nm` and `llvm-objcopy` are also required in `PATH` when `FAT_RUNTIME` is enabled).
+* `cmake` (>= 3.18.4), `ninja`, and `ragel` in `PATH`.
+* Boost headers (>= 1.57.0, header-only). Extract them under `include/boost` in the source tree, or point CMake to a standalone Boost directory with `-DBOOST_ROOT=...`. Note: if you already have Boost from MSYS2, copy just the `boost/` directory rather than pointing `BOOST_ROOT` at the MSYS2 prefix, otherwise MinGW system headers will get pulled into `clang-cl`'s include path.
+
+Open an **x64 Native Tools Command Prompt** (or **ARM64 Native Tools Command Prompt** for ARM64) so the Windows SDK and MSVC paths are set up, then configure and build with Ninja:
+
+```
+cmake -B build -G Ninja ^
+  -DCMAKE_C_COMPILER=clang-cl ^
+  -DCMAKE_CXX_COMPILER=clang-cl ^
+  -DCMAKE_BUILD_TYPE=Release ^
+  -DNO_SIMDE_IN_FAT=ON ^
+  -DBOOST_ROOT=C:/path/to/boost
+cmake --build build
+```
+
+A few Windows/MSVC-specific notes:
+* `FAT_RUNTIME` defaults to `ON` on x64 and requires `Ninja`, a release build type (`Release`, `RelWithDebInfo`, or `MinSizeRel`), and `-DNO_SIMDE_IN_FAT=ON` (SIMDe is not used in Windows `clang-cl` fat builds). For a `Debug` or single-architecture build, pass `-DFAT_RUNTIME=OFF`.
+* On ARM64, `FAT_RUNTIME` defaults to `OFF`; pass `-DFAT_RUNTIME=ON` to build NEON/SVE/SVE2 variants with runtime dispatch. When cross-compiling for ARM64 from an x64 host (using `vcvarsamd64_arm64.bat`), also pass `-DCMAKE_C_COMPILER_TARGET=aarch64-pc-windows-msvc -DCMAKE_CXX_COMPILER_TARGET=aarch64-pc-windows-msvc`.
+* `BUILD_UNIT`, `BUILD_TOOLS`, `BUILD_EXAMPLES`, and `BUILD_BENCHMARKS` default to `OFF` on `clang-cl` builds, so only the libraries (`hs.lib` / `hs_runtime.lib`, or DLLs with `-DBUILD_SHARED_LIBS=ON`) are built by default.
+* To match static CRT linkage (`/MT`) in your application instead of the default dynamic CRT (`/MD`), pass `-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`.
+
 ### MacOS X (Apple Silicon)
 Assuming an existing HomeBrew installation:
 
@@ -220,7 +248,7 @@ Common options for Cmake are:
 * `-DBUILD_SHARED_LIBS=[On|Off]` Build shared libraries (if none are set static libraries are built by default)
 * `-DCMAKE_BUILD_TYPE=[Release|Debug|RelWithDebInfo|MinSizeRel]` Configure build type and determine optimizations and certain features.
 * `-DUSE_CPU_NATIVE=[On|Off]` Native CPU detection is off by default, however it is possible to build a performance-oriented non-fat library tuned to your CPU
-* `-DFAT_RUNTIME=[On|Off]` Fat Runtime is only available for X86 32-bit/64-bit and AArch64 architectures and only on Linux. It is incompatible with `Debug` type and `USE_CPU_NATIVE`.
+* `-DFAT_RUNTIME=[On|Off]` Fat Runtime is only available for X86 32-bit/64-bit and AArch64 architectures on Linux and Windows (MinGW / clang-cl). It is incompatible with `Debug` type and `USE_CPU_NATIVE`.
 
 ### Specific options for X86 32-bit/64-bit (Intel/AMD) CPUs
 

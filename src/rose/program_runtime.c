@@ -2075,6 +2075,11 @@ hwlmcb_rv_t flushActiveCombinations(const struct RoseEngine *t,
     return HWLM_CONTINUE_MATCHING;
 }
 
+hwlmcb_rv_t roseFlushActiveCombinations(const struct RoseEngine *t,
+                                        struct hs_scratch *scratch) {
+    return flushActiveCombinations(t, scratch);
+}
+
 static rose_inline
 hwlmcb_rv_t checkPurelyNegatives(const struct RoseEngine *t,
                                  struct hs_scratch *scratch, u64a end) {

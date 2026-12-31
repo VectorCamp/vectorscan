@@ -293,10 +293,12 @@ void addExpression(NG &ng, unsigned index, const char *expression,
         if (flags & HS_FLAG_QUIET) {
             DEBUG_PRINTF("skip QUIET logical combination expression %u\n", id);
         } else {
+            bool highlander = flags & HS_FLAG_SINGLEMATCH;
+            ng.rm.registerExtReport(id, external_report_info(highlander, index));
             u32 ekey = INVALID_EKEY;
             u64a min_offset = 0;
             u64a max_offset = MAX_OFFSET;
-            if (flags & HS_FLAG_SINGLEMATCH) {
+            if (highlander) {
                 ekey = ng.rm.getExhaustibleKey(id);
             }
             if (ext) {

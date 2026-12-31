@@ -56,6 +56,10 @@ public:
      * after parsed all logical expressions. */
     void logicalKeyRenumber();
 
+    /** \brief True if any combination can match when no sub-expression
+     * matches. */
+    bool hasPurelyNegative() const;
+
     /** \brief Fetch the lkey associated with the given expression id,
      * assigning one if necessary. */
     u32 getLogicalKey(u32 expressionId);

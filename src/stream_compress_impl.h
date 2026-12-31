@@ -119,12 +119,13 @@ size_t JOIN(sc_, FN_SUFFIX)(const struct RoseEngine *rose,
     ASSIGN(stream->rose, rose);
 
     COPY(stream_body + ROSE_STATE_OFFSET_STATUS_FLAGS, 1);
+    u8 status = *(const u8 *)(stream_body + ROSE_STATE_OFFSET_STATUS_FLAGS);
     COPY_MULTIBIT(stream_body + ROSE_STATE_OFFSET_ROLE_MMBIT, rose->rolesWithStateCount);
 
     /* stream is valid in compress/size, and stream->offset has been set already
      * on the expand side */
     u64a offset = stream->offset;
-    u32 history = MIN((u32)offset, rose->historyRequired);
+    u32 history = (u32)MIN(offset, (u64a)rose->historyRequired);
 
     /* copy the active mmbits */
     COPY_MULTIBIT(stream_body + so->activeLeafArray, rose->activeArrayCount);
@@ -141,10 +142,13 @@ size_t JOIN(sc_, FN_SUFFIX)(const struct RoseEngine *rose,
 
     COPY(stream_body + so->groups, so->groups_size);
 
-    /* copy the real bits of history */
-    // cppcheck-suppress unreadVariable
-    UNUSED u32 hend = so->history + rose->historyRequired;
-    COPY(stream_body + hend - history, history);
+    /* copy the real bits of history (not needed once stream is exhausted,
+     * where offset may have advanced without maintaining history) */
+    if (!(status & STATUS_EXHAUSTED)) {
+        // cppcheck-suppress unreadVariable
+        UNUSED u32 hend = so->history + rose->historyRequired;
+        COPY(stream_body + hend - history, history);
+    }
 
     /* copy the exhaustion multibit */
     COPY_MULTIBIT(stream_body + so->exhausted, rose->ekeyCount);

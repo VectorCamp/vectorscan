@@ -454,15 +454,11 @@ set_retval:
         return HS_UNKNOWN_ERROR;
     }
 
-    if (rose->lastFlushCombProgramOffset) {
-        if (roseRunLastFlushCombProgram(rose, scratch, length)
-            == MO_HALT_MATCHING) {
-            if (unlikely(internal_matching_error(scratch))) {
-                unmarkScratchInUse(scratch);
-                return HS_UNKNOWN_ERROR;
-            }
+    if (rose->lastFlushCombProgramOffset && !can_stop_matching(scratch)) {
+        roseRunLastFlushCombProgram(rose, scratch, length);
+        if (unlikely(internal_matching_error(scratch))) {
             unmarkScratchInUse(scratch);
-            return HS_SCAN_TERMINATED;
+            return HS_UNKNOWN_ERROR;
         }
     }
 
@@ -638,8 +634,28 @@ void report_eod_matches(hs_stream_t *id, hs_scratch_t *scratch,
     char *state = getMultiState(id);
     u8 status = getStreamStatus(state);
 
-    if (status & (STATUS_TERMINATED | STATUS_EXHAUSTED | STATUS_ERROR)) {
+    if (status & (STATUS_TERMINATED | STATUS_ERROR)) {
         DEBUG_PRINTF("stream is broken, just freeing storage\n");
+        return;
+    }
+
+    if (status & STATUS_EXHAUSTED) {
+        if (!rose->lastFlushCombProgramOffset ||
+            isAllExhausted(rose, state + rose->stateOffsets.exhausted)) {
+            DEBUG_PRINTF("stream is exhausted, just freeing storage\n");
+            return;
+        }
+        // Regular sub-expressions can no longer match, so skip EOD checks,
+        // but we still need to run lastFlushCombProgram for any remaining
+        // logical combinations (e.g. purely negative combinations).
+        populateCoreInfo(scratch, rose, state, onEvent, context, NULL, 0,
+                         NULL, 0, id->offset,
+                         status & ~STATUS_EXHAUSTED, 0);
+        scratch->core_info.logicalVector = state +
+                                           rose->stateOffsets.logicalVec;
+        scratch->core_info.combVector = state + rose->stateOffsets.combVec;
+        scratch->tctxt.lastCombMatchOffset = id->offset;
+        roseRunLastFlushCombProgram(rose, scratch, id->offset);
         return;
     }
 
@@ -651,9 +667,7 @@ void report_eod_matches(hs_stream_t *id, hs_scratch_t *scratch,
         scratch->core_info.logicalVector = state +
                                            rose->stateOffsets.logicalVec;
         scratch->core_info.combVector = state + rose->stateOffsets.combVec;
-        if (!id->offset) {
-            scratch->tctxt.lastCombMatchOffset = id->offset;
-        }
+        scratch->tctxt.lastCombMatchOffset = id->offset;
     }
 
     if (rose->somLocationCount) {
@@ -700,12 +714,8 @@ void report_eod_matches(hs_stream_t *id, hs_scratch_t *scratch,
         }
     }
 
-    if (rose->lastFlushCombProgramOffset && !told_to_stop_matching(scratch)) {
-        if (roseRunLastFlushCombProgram(rose, scratch, id->offset)
-            == MO_HALT_MATCHING) {
-            DEBUG_PRINTF("told to stop matching\n");
-            scratch->core_info.status |= STATUS_TERMINATED;
-        }
+    if (rose->lastFlushCombProgramOffset && !can_stop_matching(scratch)) {
+        roseRunLastFlushCombProgram(rose, scratch, id->offset);
     }
 }
 
@@ -823,6 +833,11 @@ void pureLiteralStreamExec(struct hs_stream *stream_state,
     hwlmExecStreaming(ftable, len2, start, roseCallback, scratch,
                       rose->initialGroups & rose->floating_group_mask);
 
+    if (!can_stop_matching(scratch) && rose->ckeyCount &&
+        stream_state->offset + len2 > scratch->tctxt.lastCombMatchOffset) {
+        roseFlushActiveCombinations(rose, scratch);
+    }
+
     if (!told_to_stop_matching(scratch) &&
         isAllExhausted(rose, scratch->core_info.exhaustionVector)) {
         DEBUG_PRINTF("stream exhausted\n");
@@ -861,7 +876,18 @@ void soleOutfixStreamExec(struct hs_stream *stream_state,
 
     if (nfaQueueExec(q->nfa, q, scratch->core_info.len)) {
         nfaQueueCompressState(nfa, q, scratch->core_info.len);
-    } else if (!told_to_stop_matching(scratch)) {
+        if (!can_stop_matching(scratch) && t->ckeyCount &&
+            scratch->core_info.buf_offset + scratch->core_info.len >
+                scratch->tctxt.lastCombMatchOffset) {
+            roseFlushActiveCombinations(t, scratch);
+        }
+    } else if (!can_stop_matching(scratch)) {
+        if (t->ckeyCount) {
+            if (roseFlushActiveCombinations(t, scratch)
+                == HWLM_TERMINATE_MATCHING) {
+                return;
+            }
+        }
         scratch->core_info.status |= STATUS_EXHAUSTED;
     }
 }
@@ -889,6 +915,9 @@ hs_error_t hs_scan_stream_internal(hs_stream_t *id, const char *data,
         } else if (status & STATUS_TERMINATED) {
             return HS_SCAN_TERMINATED;
         } else {
+            if (rose->ckeyCount) {
+                id->offset += length;
+            }
             return HS_SUCCESS;
         }
     }
@@ -909,9 +938,7 @@ hs_error_t hs_scan_stream_internal(hs_stream_t *id, const char *data,
         scratch->core_info.logicalVector = state +
                                            rose->stateOffsets.logicalVec;
         scratch->core_info.combVector = state + rose->stateOffsets.combVec;
-        if (!id->offset) {
-            scratch->tctxt.lastCombMatchOffset = id->offset;
-        }
+        scratch->tctxt.lastCombMatchOffset = id->offset;
     }
     assert(scratch->core_info.hlen <= id->offset
            && scratch->core_info.hlen <= rose->historyRequired);
@@ -933,6 +960,9 @@ hs_error_t hs_scan_stream_internal(hs_stream_t *id, const char *data,
                 return HS_SCAN_TERMINATED;
             } else {
                 assert(scratch->core_info.status & STATUS_EXHAUSTED);
+                if (rose->ckeyCount) {
+                    id->offset += length;
+                }
                 return HS_SUCCESS;
             }
         }
@@ -971,6 +1001,8 @@ hs_error_t hs_scan_stream_internal(hs_stream_t *id, const char *data,
         }
     } else if (told_to_stop_matching(scratch)) {
         return HS_SCAN_TERMINATED;
+    } else if (rose->ckeyCount) {
+        id->offset += length;
     }
 
     return HS_SUCCESS;
@@ -1231,6 +1263,11 @@ hs_error_t HS_CDECL hs_expand_stream(const hs_database_t *db,
     if (unlikely(!s)) {
         return HS_NOMEM;
     }
+
+    char *hist_end =
+        getMultiState(s) + rose->stateOffsets.history + rose->historyRequired;
+    assert(hist_end - 16 >= (const char *)s);
+    memset(hist_end - 16, 0x5a, 16);
 
     if (!expand_stream(s, rose, buf, buf_size)) {
         hs_stream_free(s);

@@ -152,6 +152,10 @@ u32 ReportManager::numCkeys() const {
     return (u32) pl.toCombKeyMap.size();
 }
 
+bool ReportManager::hasPurelyNegativeComb() const {
+    return pl.hasPurelyNegative();
+}
+
 bool ReportManager::patternSetCanExhaust() const {
     return global_exhaust && !toExhaustibleKeyMap.empty();
 }

@@ -37,8 +37,8 @@ void get_conf_stride(const u8 *itPtr, UNUSED const u8 *start_ptr,
     assert(itPtr >= start_ptr && itPtr + ITER_BYTES <= end_ptr);
 
     // get_conf_stride_4
-    u64a it_hi = *(const u64a *)itPtr;
-    u64a it_lo = *(const u64a *)(itPtr + 8);
+    u64a it_hi = unaligned_load_u64a(itPtr);
+    u64a it_lo = unaligned_load_u64a(itPtr + 8);
     u64a reach0  = domain_mask & it_hi;
     u64a reach4  = domain_mask & (it_hi >> 32);
     u64a reach8  = domain_mask & it_lo;
